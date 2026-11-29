@@ -1,0 +1,171 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { doc, onSnapshot } from 'firebase/firestore';
+import type { Lang } from '@shared/types';
+import { db, call } from '../firebase';
+import { useMemberSession } from '../data/session';
+import { createRecipe, setDraftStatus, type EditableRecipe } from '../data/api';
+import type { DraftDoc } from '../data/types';
+import { emptyText } from '../lib/recipeText';
+import { PageHeader } from '../components/Layout';
+import { RecipeEditor } from '../components/RecipeEditor';
+import { Empty, ErrorState, Spinner, errorMessage } from '../components/States';
+import { useToast } from '../components/Toast';
+import { Icon } from '../components/Icon';
+
+export function draftToEditable(d: DraftDoc, uiLang: Lang): EditableRecipe {
+  const r = d.result;
+  const fallbackType = d.input.url ? 'url' : d.input.imagePaths?.length ? 'photo' : d.input.text ? 'text' : 'manual';
+  const source = { ...(r?.source ?? { type: fallbackType }), url: r?.source?.url ?? d.input.url };
+  if (d.input.sourceName && !source.name) source.name = d.input.sourceName;
+  return {
+    originalLanguage: r?.originalLanguage ?? uiLang,
+    text: r?.text ?? { original: emptyText() },
+    servings: r?.servings ?? null,
+    prepMinutes: r?.prepMinutes ?? null,
+    cookMinutes: r?.cookMinutes ?? null,
+    totalMinutes: r?.totalMinutes ?? null,
+    labels: r?.labels ?? [],
+    removedLabels: [],
+    manualLabels: [],
+    source,
+    flags: r?.flags ?? [],
+  };
+}
+
+export default function DraftPage() {
+  const { id = '' } = useParams();
+  const { t, i18n } = useTranslation();
+  const { user, displayName } = useMemberSession();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [draft, setDraft] = useState<DraftDoc | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+
+  useEffect(
+    () =>
+      onSnapshot(
+        doc(db, 'drafts', id),
+        (s) => setDraft(s.exists() ? ({ id: s.id, ...s.data() } as DraftDoc) : null),
+        (e) => setError(e.message),
+      ),
+    [id],
+  );
+
+  if (error) return <ErrorState message={error} />;
+  if (draft === undefined) return <Spinner />;
+  if (draft === null) return <Empty title={t('common.notFound')} />;
+
+  async function discard() {
+    if (!confirm(t('drafts.discardConfirm'))) return;
+    await setDraftStatus(id, 'discarded');
+    toast(t('draft.discarded'));
+    nav('/drafts', { replace: true });
+  }
+
+  const discardBtn = (
+    <button className="icon-btn" onClick={discard} aria-label={t('drafts.discard')} title={t('drafts.discard')}>
+      <Icon name="trash" />
+    </button>
+  );
+
+  if (draft.status === 'saved' || draft.status === 'discarded')
+    return (
+      <Empty
+        title={t('draft.gone')}
+        action={
+          <Link className="btn" to={draft.status === 'saved' ? `/r/${id}` : '/drafts'}>
+            {t('common.open')}
+          </Link>
+        }
+      />
+    );
+
+  if (draft.status === 'processing')
+    return (
+      <div className="page">
+        <PageHeader title={t('drafts.processing')} back>
+          {discardBtn}
+        </PageHeader>
+        <div className="processing">
+          <div className="processing-pot" aria-hidden="true">
+            <span className="steam">
+              <i />
+              <i />
+              <i />
+            </span>
+            <img src="/icons/icon.svg" alt="" width={120} height={120} />
+          </div>
+          <h2>{t('draft.processingTitle')}</h2>
+          <p>{t('draft.processingBody')}</p>
+          <Link to="/" className="btn btn-soft">
+            {t('common.toHome')}
+          </Link>
+        </div>
+      </div>
+    );
+
+  if (draft.status === 'failed' && !manual)
+    return (
+      <div className="page">
+        <PageHeader title={t('drafts.failed')} back>
+          {discardBtn}
+        </PageHeader>
+        <Empty
+          title={t('draft.failedTitle')}
+          body={draft.error ? `${t('draft.failedBody')} (${draft.error})` : t('draft.failedBody')}
+          action={
+            <div className="btn-row">
+              <button
+                className="btn btn-primary"
+                disabled={retrying}
+                onClick={async () => {
+                  setRetrying(true);
+                  try {
+                    await call('reprocessDraft', { draftId: id });
+                  } catch (e) {
+                    toast(t('common.error', { message: errorMessage(e) }), 'error');
+                  } finally {
+                    setRetrying(false);
+                  }
+                }}
+              >
+                <Icon name="refresh" /> {t('draft.reprocess')}
+              </button>
+              <button className="btn btn-soft" onClick={() => setManual(true)}>
+                <Icon name="pen" /> {t('draft.editManually')}
+              </button>
+            </div>
+          }
+        />
+      </div>
+    );
+
+  const warnings = [...(draft.result?.warnings ?? [])];
+  if (draft.result && !draft.result.isRecipe) warnings.unshift(t('draft.notRecipe'));
+
+  return (
+    <div className="page page-wide">
+      <PageHeader title={t('edit.newTitle')} back>
+        {discardBtn}
+      </PageHeader>
+      <RecipeEditor
+        initial={draftToEditable(draft, i18n.language as Lang)}
+        mode="new"
+        sourcePhotos={draft.input.imagePaths ?? []}
+        sourceText={[draft.input.url, draft.input.text].filter(Boolean).join('\n\n') || undefined}
+        warnings={warnings}
+        duplicates={draft.possibleDuplicates ?? []}
+        onSave={async (data) => {
+          const recipeId = await createRecipe({ id, data, uid: user.uid, name: displayName, originalImages: draft.input.imagePaths ?? [] });
+          await setDraftStatus(id, 'saved');
+          toast(t('edit.saved'));
+          nav(`/r/${recipeId}`, { replace: true });
+        }}
+      />
+    </div>
+  );
+}

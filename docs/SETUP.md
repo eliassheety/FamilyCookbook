@@ -1,59 +1,45 @@
-# Setup guide – Familienkochbuch
+# Setup – Familienkochbuch
 
-One-time setup, about 30–40 minutes. Best done on a laptop. You never paste a key or password into chat — everything secret goes into GitHub or Google directly.
+## Already done (30 Nov 2026)
+Firebase project **FamilyCookbook** (`familycookbook-28a20`), Blaze plan with budget:
+- Authentication: Google sign-in on (public name "Familienkochbuch", support email eliassheety@gmail.com).
+- Firestore: `europe-west3` (Frankfurt), production mode, weekly native backup on Sundays (kept 98 days).
+- Storage: bucket `familycookbook-28a20.firebasestorage.app` in `EUROPE-WEST3`.
+- Web app "Familienkochbuch Web" registered, with Hosting.
+- Deploy identity: service account `github-deploy@familycookbook-28a20.iam.gserviceaccount.com`
+  (Firebase Admin, Cloud Functions Admin, Service Account User, Secret Manager Admin, Cloud Scheduler Admin,
+  Artifact Registry Admin, Cloud Build Editor, Cloud Run Admin, Service Usage Admin). **No key exists.**
+- Keyless GitHub login: Workload Identity pool `github`, provider `familycookbook`, accepting only the repository
+  `eliassheety/FamilyCookbook`, allowed to act as `github-deploy`.
 
-## 1. Create the Firebase project (10 min)
-1. Go to https://console.firebase.google.com → **Add project** → name it e.g. `familienkochbuch` → Google Analytics **off**.
-2. Bottom left **Upgrade** → **Blaze** (pay as you go). Then in Google Cloud Billing set a **budget alert of €5**. Expected cost at family size: ~€0.
-3. **Build → Authentication → Get started → Sign-in method → Google → Enable** (choose your support email). Save.
-4. **Build → Firestore Database → Create database** → location **europe-west3 (Frankfurt)** → production mode.
-5. **Build → Storage → Get started** → same location → production mode.
-6. **Project settings (gear) → General**: note the **Project ID** (e.g. `familienkochbuch-a1b2c`).
-7. **Authentication → Settings → Authorized domains**: `<project-id>.web.app` and `<project-id>.firebaseapp.com` are there by default — nothing to do unless you add your own domain later.
+Every push to `main` now deploys automatically (`.github/workflows/deploy.yml`).
 
-## 2. Deploy key for GitHub (10 min)
-GitHub needs a key that is allowed to deploy. It stays in GitHub's encrypted secrets.
-1. Open https://console.cloud.google.com/iam-admin/serviceaccounts and select your project.
-2. **Create service account** → name `github-deploy` → **Create and continue** → add these roles:
-   - Firebase Admin
-   - Cloud Functions Admin
-   - Service Account User
-   - Secret Manager Admin
-   - Cloud Scheduler Admin
-   - Artifact Registry Administrator
-   - Cloud Build Editor
-   → **Done**.
-3. Click the new account → **Keys → Add key → Create new key → JSON**. A file downloads.
-4. In GitHub: repo **FamilyCookbook → Settings → Secrets and variables → Actions**:
-   - **Secrets** tab → **New repository secret** `FIREBASE_SERVICE_ACCOUNT` → paste the **whole content** of the JSON file → Save. Then delete the downloaded file.
-   - **Variables** tab → **New repository variable**:
-     - `FIREBASE_PROJECT_ID` = your project ID
-     - `INITIAL_ADMINS` = the admins' Google emails, comma-separated, e.g. `elias@gmail.com,someone@gmail.com`
+## Still to do by you (only things that involve your own keys)
 
-## 3. AI key (5 min)
+### 1. AI key (5 min)
 1. https://platform.claude.com → sign in / create account (separate from a Claude subscription).
 2. **Settings → Billing → Buy credits** (≈ $10 lasts a long time; leave auto-recharge off).
-3. **Settings → API keys → Create key** → name `familienkochbuch` → copy it once.
-4. GitHub → **Settings → Secrets and variables → Actions → Secrets** → `ANTHROPIC_API_KEY` = the key.
+3. **Settings → API keys → Create key** → name `familienkochbuch` → copy it.
+4. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret** → `ANTHROPIC_API_KEY`.
 
-## 4. Email sender (5 min)
-Used for @mention emails and access requests.
-1. Create a new Gmail account, e.g. `familienkochbuch.app@gmail.com`.
-2. In that account: **Google Account → Security → 2-Step Verification → On**.
-3. **Google Account → Security → App passwords** (or search "App passwords") → create one named `Familienkochbuch` → copy the 16-character password.
-4. GitHub → Secrets: `GMAIL_USER` = the Gmail address, `GMAIL_APP_PASSWORD` = the app password.
+### 2. Email sender (5 min)
+1. Create a Gmail account, e.g. `familienkochbuch.app@gmail.com`, turn on **2-Step Verification**.
+2. In that account: **App passwords** → create `Familienkochbuch` → copy the 16-character password.
+3. GitHub secrets: `GMAIL_USER` = the address, `GMAIL_APP_PASSWORD` = the app password.
 
-## 5. First deploy
-1. GitHub → **Actions → "Sync function secrets" → Run workflow** (copies the AI key and Gmail password into Google Secret Manager; values are never printed). Wait for the green tick.
-2. GitHub → **Actions → "Deploy" → Run workflow** (afterwards it runs automatically on every change). First run takes ~5–10 minutes.
-   - If it fails with a message about enabling an API, open the link in the log, click **Enable**, and run it again (first deploys sometimes need 1–2 retries while Google enables services).
-3. Open `https://<project-id>.web.app` on your phone → **Sign in with Google** → tap **Become admin** (works for the emails in `INITIAL_ADMINS`).
-4. In Chrome on Android: menu → **Install app** / **Add to home screen**. Now "Familienkochbuch" appears in the Share menu.
+After adding secrets: GitHub → **Actions → Deploy → Run workflow** (copies them into Google Secret Manager).
+Until then the app runs, but AI import and emails are off (recipes can still be entered manually).
 
-## 6. Invite the family
-- Admin screen → members can be approved from access requests. Simplest start: send the link to family members; they sign in, tap **Request access**, you approve.
-- iPhone users: see docs/IPHONE_SHORTCUT.md (one-time, ~2 min per phone).
+### 3. Optional: more first admins
+GitHub → Settings → Secrets and variables → Actions → **Variables** → `INITIAL_ADMINS` = `you@gmail.com,other@gmail.com`.
+Default is `eliassheety@gmail.com`. After the first admin exists, promote people in the app's Admin screen instead.
 
-## Changing things later
-- New admin emails: change the `INITIAL_ADMINS` variable only matters before the first admin exists; afterwards promote people in the app's Admin screen.
-- Rotate the AI key: create a new key, update the GitHub secret, run "Sync function secrets", then revoke the old key.
+## If the first deploy fails with a permission error
+Some first-time steps grant Google's own service agents access (Storage rules reading Firestore, event triggers).
+If the log says the deploy account lacks permission to change IAM policy: in Google Cloud → **IAM** → edit
+`github-deploy` → add role **Project IAM Admin** → re-run the workflow. (It was deliberately not granted up front.)
+
+## First use
+1. Open https://familycookbook-28a20.web.app on your phone → **Sign in with Google** → **Become admin**.
+2. Android Chrome: menu → **Install app**. "Familienkochbuch" then appears in the Share menu.
+3. iPhone users: docs/IPHONE_SHORTCUT.md.

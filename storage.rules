@@ -1,0 +1,68 @@
+rules_version = '2';
+
+// Familienkochbuch Storage — members read everything documented; writes per path owner.
+// backups/ and anything undocumented: no client access.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function verified() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+    function memberDoc() {
+      return /databases/(default)/documents/members/$(request.auth.token.email.lower());
+    }
+    function isMember() { return verified() && firestore.exists(memberDoc()); }
+    function isAdmin() { return isMember() && firestore.get(memberDoc()).data.role == 'admin'; }
+
+    function isImage() {
+      return request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)');
+    }
+    function recipePath(recipeId) { return /databases/(default)/documents/recipes/$(recipeId); }
+    function isRecipeAuthorOrAdmin(recipeId) {
+      return isAdmin()
+        || (firestore.exists(recipePath(recipeId))
+            && firestore.get(recipePath(recipeId)).data.addedBy == request.auth.uid);
+    }
+    function commentPath(recipeId, commentId) {
+      return /databases/(default)/documents/recipes/$(recipeId)/comments/$(commentId);
+    }
+
+    // Import photos — only the owner writes, full quality.
+    match /uploads/{uid}/{draftId}/{file} {
+      allow read: if isMember();
+      allow create, update: if isMember() && request.auth.uid == uid && isImage();
+      allow delete: if isMember() && request.auth.uid == uid;
+    }
+
+    // Full-quality originals (kept forever). Members may add new files; only author/admin replace or delete.
+    match /recipes/{recipeId}/original/{file} {
+      allow read: if isMember();
+      allow create, update: if isMember() && isImage()
+        && (resource == null || isRecipeAuthorOrAdmin(recipeId));
+      allow delete: if isMember() && isRecipeAuthorOrAdmin(recipeId);
+    }
+
+    // Compressed display image (main.jpg; also main.png/webp written by functions).
+    match /recipes/{recipeId}/{file} {
+      allow read: if isMember() && file.matches('main\\.[a-z]+');
+      allow write: if isMember() && file == 'main.jpg' && isRecipeAuthorOrAdmin(recipeId)
+        && (request.resource == null || isImage());
+    }
+
+    // Cooking photos. Upload is allowed before the comment doc exists (client uploads first,
+    // then creates the comment with a random id); once it exists only its author may write.
+    match /comments/{recipeId}/{commentId}/{file} {
+      allow read: if isMember();
+      allow create, update: if isMember() && isImage()
+        && (!firestore.exists(commentPath(recipeId, commentId))
+            || firestore.get(commentPath(recipeId, commentId)).data.authorUid == request.auth.uid);
+      allow delete: if isMember()
+        && (isAdmin()
+            || (firestore.exists(commentPath(recipeId, commentId))
+                && firestore.get(commentPath(recipeId, commentId)).data.authorUid == request.auth.uid));
+    }
+  }
+}

@@ -5,9 +5,9 @@
     "build": "npm --prefix functions run build && npm --prefix web run build",
     "typecheck": "npm --prefix functions run typecheck && npm --prefix web run typecheck",
     "test": "npm --prefix functions test && npm --prefix web test",
-    "test:rules": "firebase emulators:exec --only firestore,storage \"npm --prefix tests/rules test\""
+    "test:rules": "firebase emulators:exec --project demo-kochbuch --only firestore,storage \"npm --prefix tests/rules test\""
   },
   "devDependencies": {
-    "firebase-tools": "^15.37.0"
+    "firebase-tools": "^14.0.0"
   }
 }

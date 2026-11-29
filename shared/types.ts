@@ -126,7 +126,9 @@ export interface Recipe {
   updatedAt: Ts;
   deletedAt?: Ts | null; // trash bin (purged after 30 days)
   deletedBy?: string | null;
-  version: number;
+  version: number; // set/bumped only by functions
+  draftId?: string; // draft this recipe was imported from (set on create, immutable)
+  updatedBy?: string; // last editor uid (set by functions for server-side edits)
 }
 
 /** recipes/{id}/versions/{versionId} — snapshot before each update (written by functions). */
@@ -239,7 +241,16 @@ export interface AccessRequest {
 /** importTokens/{sha256(token)} — functions-only collection. */
 export interface ImportToken {
   uid: string;
+  tokenId?: string;
   label: string; // "iPhone Elias"
+  createdAt: Ts;
+  lastUsedAt?: Ts | null;
+  revoked: boolean;
+}
+
+/** users/{uid}/importTokens/{tokenId} — owner-readable metadata (no secret). */
+export interface ImportTokenMeta {
+  label: string;
   createdAt: Ts;
   lastUsedAt?: Ts | null;
   revoked: boolean;

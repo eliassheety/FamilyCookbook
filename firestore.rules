@@ -1,0 +1,275 @@
+rules_version = '2';
+
+// Familienkochbuch — whitelist boundary. See docs/ARCHITECTURE.md (permissions matrix).
+// Member = signed in + email_verified + members/{lower(email)} exists. Admin = member with role 'admin'.
+// Anything not matched below is denied (incl. importTokens, importRateLimits, mail, backups).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ───────────── helpers ─────────────
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function verified() {
+      return signedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function memberPath() { return /databases/$(database)/documents/members/$(myEmail()); }
+    function isMember() { return verified() && exists(memberPath()); }
+    function isAdmin() { return isMember() && get(memberPath()).data.role == 'admin'; }
+
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function unchanged(k) { return !(k in changedKeys()); }
+
+    function optString(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
+    function optStringOrNull(d, k, max) { return !(k in d) || d[k] == null || (d[k] is string && d[k].size() <= max); }
+    function optNumOrNull(d, k) { return !(k in d) || d[k] == null || ((d[k] is int || d[k] is float) && d[k] >= 0 && d[k] < 100000); }
+    function optList(d, k, max) { return !(k in d) || (d[k] is list && d[k].size() <= max); }
+    function isLang(v) { return v in ['de', 'en', 'ar']; }
+
+    // ───────────── members (whitelist; written by functions only) ─────────────
+    match /members/{email} {
+      allow read: if isMember();
+      // A signed-in non-member may check its own entry (lets the app show "Request access").
+      allow get: if verified() && email == myEmail();
+      allow write: if false;
+    }
+
+    // ───────────── users ─────────────
+    function validUser(d) {
+      return d.keys().hasOnly(['email', 'displayName', 'photoURL', 'language', 'createdAt'])
+        && d.keys().hasAll(['email', 'displayName', 'language', 'createdAt'])
+        && d.email == myEmail()
+        && d.displayName is string && d.displayName.size() > 0 && d.displayName.size() <= 100
+        && optString(d, 'photoURL', 2000)
+        && isLang(d.language);
+    }
+
+    match /users/{userId} {
+      allow read: if isMember();
+      allow create: if isMember() && uid() == userId && validUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isMember() && uid() == userId && validUser(incoming()) && unchanged('createdAt');
+      allow delete: if false;
+
+      match /favorites/{recipeId} {
+        allow read, delete: if isMember() && uid() == userId;
+        allow create, update: if isMember() && uid() == userId
+          && incoming().keys().hasOnly(['createdAt']) && incoming().createdAt == request.time;
+      }
+      match /notes/{recipeId} {
+        allow read, delete: if isMember() && uid() == userId;
+        allow create, update: if isMember() && uid() == userId
+          && incoming().keys().hasOnly(['text', 'updatedAt'])
+          && incoming().text is string && incoming().text.size() <= 20000
+          && incoming().updatedAt == request.time;
+      }
+      // Import token metadata (no secret) — written by functions only.
+      match /importTokens/{tokenId} {
+        allow read: if isMember() && uid() == userId;
+        allow write: if false;
+      }
+    }
+
+    // ───────────── recipes ─────────────
+    function recipeKeys() {
+      return ['originalLanguage', 'text', 'servings', 'prepMinutes', 'cookMinutes', 'totalMinutes',
+              'labels', 'removedLabels', 'manualLabels', 'source', 'addedBy', 'addedByName',
+              'mainImage', 'originalImages', 'flags', 'cookedCount', 'commentCount',
+              'createdAt', 'updatedAt', 'deletedAt', 'deletedBy', 'version', 'draftId', 'updatedBy'];
+    }
+    function validRecipe(d) {
+      return d.keys().hasOnly(recipeKeys())
+        && d.keys().hasAll(['text', 'source', 'addedBy', 'addedByName', 'createdAt', 'updatedAt'])
+        && d.text is map && d.text.original is map
+        && d.text.original.title is string && d.text.original.title.size() > 0 && d.text.original.title.size() <= 300
+        && d.source is map && d.source.type in ['url', 'photo', 'text', 'manual']
+        && d.addedByName is string && d.addedByName.size() <= 100
+        && optString(d, 'originalLanguage', 10)
+        && optNumOrNull(d, 'servings') && optNumOrNull(d, 'prepMinutes')
+        && optNumOrNull(d, 'cookMinutes') && optNumOrNull(d, 'totalMinutes')
+        && optList(d, 'labels', 50) && optList(d, 'removedLabels', 100) && optList(d, 'manualLabels', 50)
+        && optList(d, 'originalImages', 20) && optList(d, 'flags', 200)
+        && optStringOrNull(d, 'mainImage', 500)
+        && optString(d, 'draftId', 100);
+    }
+    function isRecipeAuthorOrAdmin() { return existing().addedBy == uid() || isAdmin(); }
+
+    match /recipes/{recipeId} {
+      allow read: if isMember();
+
+      allow create: if isMember()
+        && validRecipe(incoming())
+        && incoming().addedBy == uid()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        // counters/version are initialised by functions (onRecipeCreated)
+        && (!('commentCount' in incoming()) || incoming().commentCount == 0)
+        && (!('cookedCount' in incoming()) || incoming().cookedCount == 0)
+        && !('version' in incoming())
+        && (!('deletedAt' in incoming()) || incoming().deletedAt == null)
+        && (!('deletedBy' in incoming()) || incoming().deletedBy == null)
+        && (!('updatedBy' in incoming()) || incoming().updatedBy == uid());
+
+      // Author or admin; everyone else proposes a suggestion. Counters/version only by functions.
+      allow update: if isMember() && isRecipeAuthorOrAdmin()
+        && validRecipe(incoming())
+        && unchanged('addedBy') && unchanged('addedByName') && unchanged('createdAt')
+        && unchanged('commentCount') && unchanged('cookedCount') && unchanged('version')
+        && unchanged('draftId')
+        && incoming().updatedAt == request.time
+        && (!('updatedBy' in incoming()) || unchanged('updatedBy') || incoming().updatedBy == uid())
+        && (unchanged('deletedAt') ||
+            (incoming().deletedAt == request.time && incoming().deletedBy == uid()) ||
+            (incoming().deletedAt == null && (!('deletedBy' in incoming()) || incoming().deletedBy == null)))
+        && (!('deletedBy' in changedKeys()) || 'deletedAt' in changedKeys());
+
+      allow delete: if false; // soft delete via deletedAt; purged by functions
+
+      match /versions/{versionId} {
+        allow read: if isMember();
+        allow write: if false;
+      }
+
+      match /comments/{commentId} {
+        allow read: if isMember();
+        allow create: if isMember()
+          && exists(/databases/$(database)/documents/recipes/$(recipeId))
+          && incoming().keys().hasOnly(['authorUid', 'authorName', 'text', 'imagePaths', 'mentions', 'createdAt', 'editedAt'])
+          && incoming().keys().hasAll(['authorUid', 'authorName', 'text', 'imagePaths', 'mentions', 'createdAt'])
+          && incoming().authorUid == uid()
+          && incoming().authorName is string && incoming().authorName.size() <= 100
+          && incoming().text is string && incoming().text.size() <= 5000
+          && incoming().imagePaths is list && incoming().imagePaths.size() <= 6
+          && incoming().mentions is list && incoming().mentions.size() <= 20
+          && (incoming().text.size() > 0 || incoming().imagePaths.size() > 0)
+          && incoming().createdAt == request.time
+          && (!('editedAt' in incoming()) || incoming().editedAt == null);
+        allow update: if isMember()
+          && existing().authorUid == uid()
+          && changedKeys().hasOnly(['text', 'imagePaths', 'mentions', 'editedAt'])
+          && incoming().mentions is list && incoming().mentions.size() <= 20
+          && incoming().text is string && incoming().text.size() <= 5000
+          && incoming().imagePaths is list && incoming().imagePaths.size() <= 6
+          && incoming().editedAt == request.time;
+        allow delete: if isMember() && (existing().authorUid == uid() || isAdmin());
+      }
+    }
+
+    // ───────────── suggestions ─────────────
+    match /suggestions/{suggestionId} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && incoming().keys().hasOnly(['recipeId', 'suggestedBy', 'suggestedByName', 'proposed', 'baseVersion', 'message', 'status', 'createdAt'])
+        && incoming().keys().hasAll(['recipeId', 'suggestedBy', 'suggestedByName', 'proposed', 'baseVersion', 'status', 'createdAt'])
+        && incoming().suggestedBy == uid()
+        && incoming().status == 'open'
+        && incoming().recipeId is string
+        && exists(/databases/$(database)/documents/recipes/$(incoming().recipeId))
+        && incoming().proposed is map
+        && incoming().proposed.keys().hasOnly(['text', 'servings', 'prepMinutes', 'cookMinutes', 'totalMinutes', 'labels', 'source'])
+        && incoming().baseVersion is int
+        && incoming().suggestedByName is string && incoming().suggestedByName.size() <= 100
+        && optString(incoming(), 'message', 2000)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false; // decided via callable decideSuggestion
+    }
+
+    // ───────────── personal cookbooks ─────────────
+    function validCollection(d) {
+      return d.keys().hasOnly(['ownerUid', 'name', 'recipeIds', 'sharedWith', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['ownerUid', 'name', 'recipeIds', 'sharedWith', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+        && d.recipeIds is list && d.recipeIds.size() <= 1000
+        && d.sharedWith is list && d.sharedWith.size() <= 50
+        && d.updatedAt == request.time;
+    }
+    match /collections/{collectionId} {
+      allow read: if isMember() && (existing().ownerUid == uid() || uid() in existing().sharedWith);
+      allow create: if isMember() && incoming().ownerUid == uid() && validCollection(incoming()) && incoming().createdAt == request.time;
+      allow update: if isMember() && existing().ownerUid == uid() && validCollection(incoming())
+        && unchanged('ownerUid') && unchanged('createdAt');
+      allow delete: if isMember() && existing().ownerUid == uid();
+    }
+
+    // ───────────── labels ─────────────
+    match /labels/{labelId} {
+      allow read: if isMember();
+      // Manual label: active immediately, proposedBy = creator.
+      allow create: if isMember()
+        && labelId.matches('^[a-z0-9][a-z0-9-]{0,47}$')
+        && incoming().keys().hasOnly(['category', 'names', 'status', 'proposedBy', 'createdAt'])
+        && incoming().keys().hasAll(['category', 'names', 'status', 'proposedBy', 'createdAt'])
+        && incoming().status == 'active'
+        && incoming().proposedBy == uid()
+        && incoming().category in ['type', 'cuisine', 'method', 'diet', 'occasion', 'effort', 'ingredient', 'other']
+        && incoming().names is map && incoming().names.keys().hasOnly(['de', 'en', 'ar'])
+        && incoming().names.keys().hasAll(['de', 'en', 'ar'])
+        && incoming().names.de is string && incoming().names.de.size() > 0 && incoming().names.de.size() <= 60
+        && incoming().names.en is string && incoming().names.en.size() > 0 && incoming().names.en.size() <= 60
+        && incoming().names.ar is string && incoming().names.ar.size() > 0 && incoming().names.ar.size() <= 60
+        && incoming().createdAt == request.time;
+      allow update, delete: if isAdmin();
+    }
+
+    // ───────────── drafts (owner only) ─────────────
+    function validInput(i) {
+      return i is map
+        && i.keys().hasOnly(['url', 'text', 'imagePaths', 'sourceName'])
+        && optString(i, 'url', 2048) && optString(i, 'text', 50000)
+        && optString(i, 'sourceName', 200) && optList(i, 'imagePaths', 10);
+    }
+    match /drafts/{draftId} {
+      allow read: if isMember() && existing().ownerUid == uid();
+      allow create: if isMember()
+        && incoming().keys().hasOnly(['ownerUid', 'status', 'via', 'input', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasAll(['ownerUid', 'status', 'via', 'input', 'createdAt', 'updatedAt'])
+        && incoming().ownerUid == uid()
+        && incoming().status == 'processing'
+        && incoming().via in ['share-target', 'shortcut', 'paste', 'photo', 'manual']
+        && validInput(incoming().input)
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      // Owner may mark saved/discarded (and adjust input before reprocessDraft). Results are written by functions.
+      allow update: if isMember() && existing().ownerUid == uid()
+        && changedKeys().hasOnly(['status', 'input', 'updatedAt'])
+        && (unchanged('status') || incoming().status in ['saved', 'discarded'])
+        && validInput(incoming().input)
+        && incoming().updatedAt == request.time;
+      allow delete: if isMember() && existing().ownerUid == uid();
+    }
+
+    // ───────────── access requests ─────────────
+    match /accessRequests/{requestId} {
+      allow read: if isAdmin()
+        || (signedIn() && existing().type == 'self' && existing().requesterUid == uid());
+      // Referral by a member.
+      allow create: if isMember()
+        && incoming().keys().hasOnly(['email', 'name', 'note', 'type', 'referredBy', 'referredByName', 'status', 'createdAt'])
+        && incoming().keys().hasAll(['email', 'type', 'referredBy', 'status', 'createdAt'])
+        && incoming().type == 'referral'
+        && incoming().referredBy == uid()
+        && incoming().status == 'open'
+        && incoming().email is string && incoming().email.size() <= 254
+        && incoming().email == incoming().email.lower()
+        && incoming().email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && optString(incoming(), 'name', 100) && optString(incoming(), 'note', 1000)
+        && optString(incoming(), 'referredByName', 100)
+        && incoming().createdAt == request.time;
+      // Self request by a signed-in non-member for their own (verified) email.
+      allow create: if verified() && !exists(memberPath())
+        && incoming().keys().hasOnly(['email', 'name', 'note', 'type', 'requesterUid', 'status', 'createdAt'])
+        && incoming().keys().hasAll(['email', 'type', 'requesterUid', 'status', 'createdAt'])
+        && incoming().type == 'self'
+        && incoming().requesterUid == uid()
+        && incoming().email == myEmail()
+        && incoming().status == 'open'
+        && optString(incoming(), 'name', 100) && optString(incoming(), 'note', 1000)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // importTokens, importRateLimits, mail, backups: no client access (default deny).
+  }
+}

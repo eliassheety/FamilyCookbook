@@ -1,0 +1,8 @@
+// Public interface of the AI module (see docs/ARCHITECTURE.md "AI module interface").
+export { extractRecipe, imageMediaType, MAX_IMAGES } from './extract';
+export { translateRecipeText, translateComment, shouldSkipCommentTranslation, translationTargets } from './translate';
+export { assignLabels } from './labels';
+export { createAnthropicClient, DEFAULT_MODEL, DEFAULT_MODEL_FAST } from './client';
+export { normalizeUrl, findUrls, platformOf, defaultFetchUrl } from './url';
+export { parseRecipeJsonLd, parseIsoDuration, parseYield } from './jsonld';
+export type { AiClient, AiOptions, ExtractContext, LabelLike, UsageInfo } from './types';

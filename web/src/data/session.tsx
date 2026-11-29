@@ -1,0 +1,159 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut as fbSignOut, getRedirectResult, type User } from 'firebase/auth';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import type { Lang, Member, UserProfile } from '@shared/types';
+import { auth, db } from '../firebase';
+import { detectLanguage, setLanguage } from '../i18n';
+
+type Status = 'loading' | 'signedOut' | 'noAccess' | 'member';
+
+export interface Session {
+  status: Status;
+  user: User | null;
+  member: Member | null;
+  profile: UserProfile | null;
+  isAdmin: boolean;
+  displayName: string;
+  signIn: () => Promise<void>;
+  signOut: () => Promise<void>;
+  changeLanguage: (lang: Lang) => Promise<void>;
+}
+
+const Ctx = createContext<Session | null>(null);
+const MEMBER_CACHE = 'fkb.member';
+
+export const emailKey = (email: string | null | undefined) => (email ?? '').trim().toLowerCase();
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<Status>('loading');
+  const [user, setUser] = useState<User | null>(null);
+  const [member, setMember] = useState<Member | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    getRedirectResult(auth).catch(() => undefined);
+    let unsubMember: (() => void) | undefined;
+    let unsubProfile: (() => void) | undefined;
+    const unsub = onAuthStateChanged(auth, (u) => {
+      unsubMember?.();
+      unsubProfile?.();
+      setUser(u);
+      setMember(null);
+      setProfile(null);
+      if (!u) {
+        setStatus('signedOut');
+        return;
+      }
+      setStatus('loading');
+      const key = emailKey(u.email);
+      unsubMember = onSnapshot(
+        doc(db, 'members', key),
+        (snap) => {
+          if (!snap.exists()) {
+            localStorage.removeItem(MEMBER_CACHE);
+            setStatus('noAccess');
+            return;
+          }
+          const m = snap.data() as Member;
+          localStorage.setItem(MEMBER_CACHE, JSON.stringify({ key, role: m.role }));
+          setMember(m);
+          setStatus('member');
+          if (!unsubProfile) unsubProfile = watchProfile(u, setProfile);
+        },
+        (err) => {
+          // Non-members can't read the whitelist → permission-denied.
+          const cached = localStorage.getItem(MEMBER_CACHE);
+          if (err.code === 'unavailable' && cached && JSON.parse(cached).key === key) {
+            setMember({ email: key, role: JSON.parse(cached).role, addedAt: new Date() });
+            setStatus('member');
+            if (!unsubProfile) unsubProfile = watchProfile(u, setProfile);
+          } else setStatus('noAccess');
+        },
+      );
+    });
+    return () => {
+      unsub();
+      unsubMember?.();
+      unsubProfile?.();
+    };
+  }, []);
+
+  const signIn = useCallback(async () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+      await signInWithRedirect(auth, provider);
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    localStorage.removeItem(MEMBER_CACHE);
+    await fbSignOut(auth);
+  }, []);
+
+  const changeLanguage = useCallback(
+    async (lang: Lang) => {
+      await setLanguage(lang);
+      if (user && status === 'member') await updateDoc(doc(db, 'users', user.uid), { language: lang }).catch(() => undefined);
+    },
+    [user, status],
+  );
+
+  const value = useMemo<Session>(
+    () => ({
+      status,
+      user,
+      member,
+      profile,
+      isAdmin: member?.role === 'admin',
+      displayName: profile?.displayName || user?.displayName || member?.displayName || emailKey(user?.email).split('@')[0],
+      signIn,
+      signOut,
+      changeLanguage,
+    }),
+    [status, user, member, profile, signIn, signOut, changeLanguage],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+function watchProfile(u: User, set: (p: UserProfile) => void): () => void {
+  const ref = doc(db, 'users', u.uid);
+  let ensured = false;
+  return onSnapshot(ref, async (snap) => {
+    if (snap.exists()) {
+      const p = snap.data() as UserProfile;
+      set(p);
+      if (p.language && p.language !== localStorage.getItem('fkb.lang')) await setLanguage(p.language);
+      return;
+    }
+    if (ensured || snap.metadata.fromCache) return;
+    ensured = true;
+    const exists = await getDoc(ref).then((s) => s.exists()).catch(() => true);
+    if (exists) return;
+    const profile = {
+      email: emailKey(u.email),
+      displayName: u.displayName ?? emailKey(u.email).split('@')[0],
+      photoURL: u.photoURL ?? undefined,
+      language: detectLanguage(),
+      createdAt: serverTimestamp(),
+    };
+    await setDoc(ref, profile).catch((e) => console.warn('profile create failed', e));
+  });
+}
+
+export function useSession(): Session {
+  const s = useContext(Ctx);
+  if (!s) throw new Error('useSession outside SessionProvider');
+  return s;
+}
+
+/** For screens that only render for members. */
+export function useMemberSession(): Session & { user: User; member: Member } {
+  const s = useSession();
+  if (!s.user || !s.member) throw new Error('member session required');
+  return s as Session & { user: User; member: Member };
+}

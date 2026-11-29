@@ -1,0 +1,133 @@
+// Draft processing: onDraftCreated trigger + reprocessDraft callable.
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { logger } from 'firebase-functions';
+import { ANTHROPIC_API_KEY } from './lib/config';
+import { db, bucket, FieldValue } from './lib/firebase';
+import { requireMember, reqDocId } from './lib/auth';
+import { fetchHtml } from './lib/fetch';
+import { findDuplicates, slugifyLabelId, LABEL_ID_RE, type DupCandidate } from './lib/util';
+import { extractRecipe } from './ai';
+import type { Draft, ExtractionResult, Label, LabelCategory, Recipe } from '@shared/types';
+
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const CATEGORIES: LabelCategory[] = ['type', 'cuisine', 'method', 'diet', 'occasion', 'effort', 'ingredient', 'other'];
+
+/** Loads an image for the AI — only from the draft owner's uploads or recipe originals. */
+export async function loadImageFor(ownerUid: string, path: string): Promise<{ data: Buffer; mediaType: string }> {
+  if (path.includes('..') || !(path.startsWith(`uploads/${ownerUid}/`) || /^recipes\/[^/]+\/original\//.test(path))) {
+    throw new Error(`Image path not allowed: ${path}`);
+  }
+  const file = bucket().file(path);
+  const [meta] = await file.getMetadata();
+  if (Number(meta.size ?? 0) > MAX_IMAGE_BYTES) throw new Error('Image too large');
+  const [data] = await file.download();
+  return { data, mediaType: (meta.contentType as string) || 'image/jpeg' };
+}
+
+export async function activeLabels(): Promise<(Label & { id: string })[]> {
+  const snap = await db.collection('labels').where('status', '==', 'active').get();
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Label) }));
+}
+
+/** All non-deleted recipes as duplicate candidates (family-sized dataset). */
+export async function duplicateCandidates(): Promise<DupCandidate[]> {
+  const snap = await db
+    .collection('recipes')
+    .select('text.original.title', 'text.de.title', 'text.en.title', 'text.ar.title', 'source.url', 'deletedAt')
+    .get();
+  return snap.docs
+    .filter((d) => !d.get('deletedAt'))
+    .map((d) => ({
+      id: d.id,
+      titles: ['original', 'de', 'en', 'ar'].map((k) => d.get(`text.${k}.title`) as string | undefined).filter((t): t is string => !!t),
+      url: d.get('source.url') as string | undefined,
+    }));
+}
+
+async function writeProposedLabels(result: ExtractionResult): Promise<void> {
+  for (const pl of result.proposedLabels ?? []) {
+    const id = LABEL_ID_RE.test(pl.id) ? pl.id : slugifyLabelId(pl.id || pl.names?.en || '');
+    if (!id || !pl.names?.de || !pl.names?.en || !pl.names?.ar) continue;
+    const ref = db.doc(`labels/${id}`);
+    try {
+      await ref.create({
+        category: CATEGORIES.includes(pl.category) ? pl.category : 'other',
+        names: { de: String(pl.names.de).slice(0, 60), en: String(pl.names.en).slice(0, 60), ar: String(pl.names.ar).slice(0, 60) },
+        status: 'proposed',
+        proposedBy: 'ai',
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    } catch {
+      /* already exists (active or proposed) → skip */
+    }
+  }
+}
+
+export async function processDraft(draftId: string): Promise<void> {
+  const ref = db.doc(`drafts/${draftId}`);
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  const draft = snap.data() as Draft;
+  if (draft.status !== 'processing') return;
+
+  try {
+    const key = process.env.ANTHROPIC_API_KEY ?? '';
+    if (!key || key === 'unset') {
+      throw new Error('AI key not configured yet — an admin needs to add ANTHROPIC_API_KEY (see docs/SETUP.md). You can still enter the recipe manually.');
+    }
+    const labels = await activeLabels();
+    const result = await extractRecipe(draft.input ?? {}, {
+      labels,
+      dialect: 'lebanese',
+      loadImage: (path: string) => loadImageFor(draft.ownerUid, path),
+      fetchUrl: fetchHtml,
+    });
+    // Only keep label ids that are actually active.
+    const activeIds = new Set(labels.map((l) => l.id));
+    result.labels = (result.labels ?? []).filter((l) => activeIds.has(l));
+
+    const t = result.text ?? ({} as Recipe['text']);
+    const titles = [t.original?.title, t.de?.title, t.en?.title, t.ar?.title].filter((x): x is string => !!x);
+    const possibleDuplicates = findDuplicates(titles, result.source?.url ?? draft.input?.url, await duplicateCandidates());
+
+    await writeProposedLabels(result);
+
+    await db.runTransaction(async (tx) => {
+      const cur = await tx.get(ref);
+      if (!cur.exists || cur.get('status') !== 'processing') return; // discarded meanwhile
+      tx.update(ref, {
+        result: JSON.parse(JSON.stringify(result)), // strip undefined
+        possibleDuplicates,
+        status: 'ready',
+        error: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    });
+  } catch (e) {
+    logger.error('Draft processing failed', { draftId, error: String(e) });
+    await ref.update({ status: 'failed', error: String((e as Error)?.message ?? e).slice(0, 500), updatedAt: FieldValue.serverTimestamp() }).catch(() => undefined);
+  }
+}
+
+export const onDraftCreated = onDocumentCreated(
+  { document: 'drafts/{draftId}', secrets: [ANTHROPIC_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
+  async (event) => {
+    await processDraft(event.params.draftId);
+  },
+);
+
+export const reprocessDraft = onCall(
+  { secrets: [ANTHROPIC_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
+  async (req) => {
+    const caller = await requireMember(req);
+    const draftId = reqDocId((req.data as { draftId?: unknown })?.draftId, 'draftId');
+    const ref = db.doc(`drafts/${draftId}`);
+    const snap = await ref.get();
+    if (!snap.exists || snap.get('ownerUid') !== caller.uid) throw new HttpsError('not-found', 'Draft not found');
+    if (snap.get('status') === 'saved') throw new HttpsError('failed-precondition', 'Draft already saved');
+    await ref.update({ status: 'processing', error: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
+    await processDraft(draftId);
+    return { ok: true };
+  },
+);

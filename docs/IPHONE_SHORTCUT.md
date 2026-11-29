@@ -28,7 +28,7 @@ Open the **Shortcuts** app → **+** → name it **Ins Familienkochbuch**.
    - **Add to Variable** → **ImageList**
 8. After the repeat: **Combine Text** **ImageList** with **Custom** separator `,` → output **ImagesB64**.
 9. Add **Get Contents of URL**:
-   - URL: `https://<project-id>.web.app/api/import`
+   - URL: `https://familycookbook-28a20.web.app/api/import`
    - Method: **POST**
    - Headers: `Authorization` = `Bearer ` + **Key**
    - Request Body: **JSON** with fields
