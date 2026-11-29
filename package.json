@@ -8,6 +8,6 @@
     "test:rules": "firebase emulators:exec --only firestore,storage \"npm --prefix tests/rules test\""
   },
   "devDependencies": {
-    "firebase-tools": "^14.0.0"
+    "firebase-tools": "^15.37.0"
   }
 }

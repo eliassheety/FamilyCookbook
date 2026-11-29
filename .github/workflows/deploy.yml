@@ -1,0 +1,56 @@
+name: Deploy
+# Every push to main: check, then deploy to Firebase.
+# Needs (GitHub → Settings → Secrets and variables → Actions):
+#   secret   FIREBASE_SERVICE_ACCOUNT  – JSON key of the deploy service account (see docs/SETUP.md)
+#   variable FIREBASE_PROJECT_ID       – e.g. familienkochbuch-1234
+#   variable INITIAL_ADMINS            – comma-separated admin emails, e.g. a@gmail.com,b@gmail.com
+# Until these exist the deploy job is skipped and only the checks run.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: { group: deploy, cancel-in-progress: false }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix functions
+      - run: npm ci --prefix web
+      - run: npm --prefix functions run typecheck
+      - run: npm --prefix functions test
+      - run: npm --prefix web run typecheck
+      - run: npm --prefix web test
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    if: ${{ vars.FIREBASE_PROJECT_ID != '' }}
+    env:
+      PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix functions
+      - run: npm ci --prefix web
+      - name: Build web
+        run: npm --prefix web run build
+      - name: Function parameters
+        run: |
+          cat > functions/.env <<ENV
+          INITIAL_ADMINS=${{ vars.INITIAL_ADMINS }}
+          ENV
+      - name: Authenticate
+        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+      - name: Deploy
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx -y firebase-tools@15 deploy --project "$PROJECT_ID" --force --non-interactive
+      - name: Clean up key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
