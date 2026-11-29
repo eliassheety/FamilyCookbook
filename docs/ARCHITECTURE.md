@@ -1,0 +1,81 @@
+# Familienkochbuch – Architecture & Contracts
+
+Product spec: see the project doc "familienkochbuch-spec.md" (summary in docs/SPEC.md).
+Data model + function contracts: `shared/types.ts` (single source of truth — change it only in coordination).
+
+## Repo layout
+```
+shared/            types.ts, labels.seed.ts (default label list, de/en/ar)
+functions/         Firebase Cloud Functions v2 (Node 22, TypeScript, bundled with esbuild → lib/index.js)
+  src/index.ts     exports all functions
+  src/ai/          AI pipeline (Claude API): extract, translate, tag  — owned by AI agent
+  src/…            triggers, callables, http, email, scheduled        — owned by backend agent
+firestore.rules, storage.rules, firestore.indexes.json                 — owned by backend agent
+tests/rules/       security-rules tests (emulator)                     — owned by backend agent
+web/               React + Vite + TypeScript PWA                       — owned by frontend agent
+.github/workflows/ CI + deploy
+docs/              architecture, setup guide, iPhone Shortcut guide
+```
+
+## Conventions
+- Region for all functions: `europe-west3` (Frankfurt). Firestore/Storage location recommended: `europe-west3`.
+- Secrets (defineSecret): `ANTHROPIC_API_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`.
+- Params (defineString): `INITIAL_ADMINS` (comma-separated emails), `AI_MODEL` (default `claude-sonnet-5-5`), `AI_MODEL_FAST` (default `claude-haiku-5-5`), `APP_URL` (default `https://${GCLOUD_PROJECT}.web.app`).
+- Web app reads its Firebase config from `/__/firebase/init.json` (served automatically by Firebase Hosting) — no project id hard-coded. For local dev: `web/.env.local` with `VITE_FIREBASE_*`.
+- Auth: Google sign-in only. A user is a member iff `members/{lower(email)}` exists and `email_verified == true`.
+- Default Arabic dialect for Arabizi/Arabic: Lebanese.
+- Timestamps: always `serverTimestamp()`.
+
+## Storage paths
+| Path | Who writes | Notes |
+|---|---|---|
+| `uploads/{uid}/{draftId}/{n}.jpg` | owner (member) | import photos, full quality, ≤ 15 MB each |
+| `recipes/{recipeId}/original/{n}.jpg` | members | full-quality source scans (handwritten pages) — kept forever |
+| `recipes/{recipeId}/main.jpg` | recipe author/admin | compressed (≤ 1600px, ~80% JPEG), client-side |
+| `comments/{recipeId}/{commentId}/{n}.jpg` | comment author | compressed cooking photos |
+| `backups/…` | functions only | weekly JSON export |
+All reads: members only.
+
+## Import flow
+1. Client (share target / paste / photo) uploads photos to `uploads/{uid}/{draftId}/…`, then creates `drafts/{draftId}` with `status:'processing'`, `input`.
+   iPhone Shortcut → `POST /api/import` (Bearer import token) → function creates the draft the same way.
+2. Trigger `onDraftCreated` (backend) calls `extractRecipe(input, ctx)` from `functions/src/ai` → writes `result`, `possibleDuplicates`, `status:'ready'` (or `failed` + `error`).
+   AI-proposed labels are written to `labels/{id}` with `status:'proposed'`.
+3. Client shows the edit screen (live listener on the draft). On save the client creates `recipes/{id}` (copying `uploads` photos to `recipes/{id}/original/` happens in function `onRecipeCreated`, which also moves images and sets `mainImage` if missing from `result.imageUrl`) and sets draft `status:'saved'`.
+4. Drafts inbox = `drafts where ownerUid == me and status in ['processing','ready','failed']`.
+
+## AI module interface (functions/src/ai/index.ts)
+```ts
+extractRecipe(input: ImportInput, ctx: { labels: (Label & {id:string})[]; dialect: 'lebanese'; loadImage: (path) => Promise<{data: Buffer; mediaType: string}>; fetchUrl?: (url) => Promise<{html: string; finalUrl: string}> }): Promise<ExtractionResult>
+translateRecipeText(text: RecipeText, from: SourceLang): Promise<{ de: RecipeText; en: RecipeText; ar?: RecipeText }>
+translateComment(text: string): Promise<{ language: SourceLang; translations: Partial<Record<Lang,string>> }>
+assignLabels(recipe: Pick<Recipe,'text'|'source'>, labels): Promise<string[]>   // used for backfill
+```
+Pure functions with an injectable Anthropic client so they can be unit-tested with fakes.
+
+## Permissions matrix (enforced in firestore.rules)
+| Collection | read | create | update | delete |
+|---|---|---|---|---|
+| members | member | — (functions) | — (functions) | — |
+| users/{uid} | member | self | self | — |
+| users/{uid}/favorites,notes | self | self | self | self |
+| recipes | member | member (addedBy = self) | author or admin (others → suggestions); counters only by functions | — (soft delete via `deletedAt` by author/admin) |
+| recipes/*/versions | member | functions | — | — |
+| recipes/*/comments | member | member (authorUid = self) | author (text/images/editedAt only) | author or admin |
+| suggestions | member | member (suggestedBy = self, status open) | — (functions) | — |
+| collections | owner or sharedWith | owner | owner | owner |
+| labels | member | member (status:'active', manual) | admin | admin |
+| drafts | owner | owner (status processing) | owner (status saved/discarded only) | owner |
+| accessRequests | admin; self-request by requester | member (referral) or any signed-in non-member (self, own email) | — (functions) | — |
+| importTokens, mail, backups | — | — | — | — |
+
+## Emails (nodemailer, Gmail SMTP)
+- @mention in a comment → each mentioned member (except the author).
+- New access request → all admins.
+- Access approved → invitee (with app link). Declined → referring member.
+- Suggestion decided → suggester. New suggestion → recipe author + admins.
+Mail language = recipient's `users/{uid}.language` (fallback de). Templates live in `functions/src/email/templates.ts`.
+
+## Scheduled
+- `weeklyBackup` (Sun 03:00 Europe/Vienna): JSON export of all collections to `backups/YYYY-MM-DD.json`.
+- `purgeTrash` (daily): hard-delete recipes with `deletedAt` older than 30 days (and their Storage files).
