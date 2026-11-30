@@ -2,7 +2,7 @@ import { defineLocale } from './define';
 
 export default defineLocale({
   app: { name: 'كتاب طبخ العيلة', loading: 'عم يحمّل…', offline: 'بدون إنترنت – عم نعرض الوصفات المحفوظة', retry: 'جرّب مرة تانية', updated: 'تم تحديث التطبيق' },
-  nav: { home: 'الوصفات', collections: 'كتبي', add: 'إضافة', drafts: 'المسودات', settings: 'الإعدادات', admin: 'الإدارة', main: 'التنقل الرئيسي' },
+  nav: { settingsShort: 'الإعدادات', home: 'الوصفات', collections: 'كتبي', add: 'إضافة', drafts: 'المسودات', settings: 'الإعدادات', admin: 'الإدارة', main: 'التنقل الرئيسي' },
   common: {
     save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', edit: 'تعديل', close: 'إغلاق', back: 'رجوع', done: 'تم', add: 'إضافة',
     remove: 'إزالة', rename: 'إعادة تسمية', copy: 'نسخ', copied: 'تم النسخ', yes: 'نعم', no: 'لا', moveUp: 'لفوق', moveDown: 'لتحت',
@@ -37,6 +37,7 @@ export default defineLocale({
     activeFilters: 'الفلاتر المختارة', byName: 'من {{name}}', reset: 'امسح الكل',
     showResults_zero: 'ما في وصفات', showResults_one: 'فرجيني الوصفة', showResults_two: 'فرجيني الوصفتين', showResults_few: 'فرجيني الـ{{count}} وصفات', showResults_many: 'فرجيني الـ{{count}} وصفة', showResults_other: 'فرجيني الـ{{count}} وصفة',
     tryLabel: 'ما في اسم أو مكوّن هيك، بس في تصنيف بهالاسم:',
+    moreFilters: 'و{{count}} غيرهن',
     addAnother: 'زيد وصفة كمان',
   },
   labelCat: { type: 'نوع الطبق', cuisine: 'المطبخ', method: 'طريقة الطبخ', diet: 'النظام الغذائي', occasion: 'المناسبة', effort: 'الجهد', ingredient: 'المكوّن', other: 'غيرها' },
@@ -128,7 +129,7 @@ export default defineLocale({
     ],
   },
   admin: {
-    title: 'الإدارة', requests: 'طلبات الدخول', noRequests: 'ما في طلبات مفتوحة.', approveMember: 'وافق', approveAdmin: 'وافق كمسؤول', decline: 'ارفض',
+    sectionHint: { requests: 'مين بدّو يفوت على كتاب الطبخ', suggestions: 'تعديلات ناطرة موافقة أو رفض', labels: 'تصنيفات جديدة اقترحها الذكاء الاصطناعي', members: 'مين موجود ومين مسؤول', trash: 'وصفات محذوفة، بتضل ٣٠ يوم' }, title: 'الإدارة', requests: 'طلبات الدخول', noRequests: 'ما في طلبات مفتوحة.', approveMember: 'وافق', approveAdmin: 'وافق كمسؤول', decline: 'ارفض',
     referredBy: 'اقترحه {{name}}', selfRequest: 'طلب بنفسه', members: 'الأعضاء', makeAdmin: 'خلّيه مسؤول', makeMember: 'خلّيه عضو',
     removeMember: 'إزالة', removeConfirm: 'بدّك تشيل {{email}} من كتاب الطبخ؟', you: 'إنت', suggestions: 'التعديلات المقترحة', noSuggestions: 'ما في اقتراحات مفتوحة.',
     accept: 'اقبل', reject: 'ارفض', current: 'الحالي', proposed: 'المقترح', labels: 'تصنيفات مقترحة', noLabels: 'ما في تصنيفات مقترحة.',

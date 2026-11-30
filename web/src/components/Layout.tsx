@@ -53,19 +53,19 @@ export function Layout() {
           <Icon name="plus" size={30} strokeWidth={2.6} />
         </NavLink>
         {item('/drafts', 'inbox', t('nav.drafts'), openDrafts.length)}
-        {isAdmin ? item('/admin', 'shield', t('nav.admin')) : item('/settings', 'gear', t('nav.settings'))}
+        {isAdmin ? item('/admin', 'shield', t('nav.admin')) : item('/settings', 'gear', t('nav.settingsShort'))}
       </nav>
     </div>
   );
 }
 
 /** Page header with optional back button and trailing actions. */
-export function PageHeader({ title, back, children }: { title: string; back?: boolean; children?: React.ReactNode }) {
+export function PageHeader({ title, back, onBack, children }: { title: string; back?: boolean; /** Custom back action (default: browser history). */ onBack?: () => void; children?: React.ReactNode }) {
   const { t } = useTranslation();
   return (
     <header className="page-header">
       {back && (
-        <button className="icon-btn" onClick={() => (history.length > 1 ? history.back() : (location.href = '/'))} aria-label={t('common.back')}>
+        <button className="icon-btn" onClick={onBack ?? (() => (history.length > 1 ? history.back() : (location.href = '/')))} aria-label={t('common.back')}>
           <Icon name="back" className="flip-rtl" />
         </button>
       )}

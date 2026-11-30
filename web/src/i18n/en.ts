@@ -1,6 +1,6 @@
 const en = {
   app: { name: 'Familienkochbuch', loading: 'Loading…', offline: 'Offline – showing saved recipes', retry: 'Try again', updated: 'App updated' },
-  nav: { home: 'Recipes', collections: 'Cookbooks', add: 'Add', drafts: 'Drafts', settings: 'Settings', admin: 'Admin', main: 'Main navigation' },
+  nav: { settingsShort: 'Settings', home: 'Recipes', collections: 'Cookbooks', add: 'Add', drafts: 'Drafts', settings: 'Settings', admin: 'Admin', main: 'Main navigation' },
   common: {
     save: 'Save', cancel: 'Cancel', delete: 'Delete', edit: 'Edit', close: 'Close', back: 'Back', done: 'Done', add: 'Add',
     remove: 'Remove', rename: 'Rename', copy: 'Copy', copied: 'Copied', yes: 'Yes', no: 'No', moveUp: 'Move up', moveDown: 'Move down',
@@ -30,6 +30,7 @@ const en = {
     asFilter: 'Filter by', countSuffix_one: 'recipe', countSuffix_other: 'recipes', allFilters: 'Filters', narrowDown: 'Narrow down', suggested: 'Suggested filters',
     activeFilters: 'Active filters', byName: 'by {{name}}', reset: 'Reset', showResults_one: 'Show {{count}} recipe', showResults_other: 'Show {{count}} recipes',
     tryLabel: 'No title or ingredient matches – but there’s a label:',
+    moreFilters: '+{{count}} more',
     addAnother: 'Add another recipe',
   },
   labelCat: { type: 'Dish', cuisine: 'Cuisine', method: 'Method', diet: 'Diet', occasion: 'Occasion', effort: 'Effort', ingredient: 'Ingredient', other: 'Other' },
@@ -118,7 +119,7 @@ const en = {
     ],
   },
   admin: {
-    title: 'Admin', requests: 'Access requests', noRequests: 'No open requests.', approveMember: 'Approve', approveAdmin: 'Approve as admin', decline: 'Decline',
+    sectionHint: { requests: 'Who wants to join the cookbook', suggestions: 'Edits waiting for a yes or no', labels: 'New labels the AI suggested', members: 'Who’s in, who’s admin', trash: 'Deleted recipes, kept for 30 days' }, title: 'Admin', requests: 'Access requests', noRequests: 'No open requests.', approveMember: 'Approve', approveAdmin: 'Approve as admin', decline: 'Decline',
     referredBy: 'Suggested by {{name}}', selfRequest: 'Asked themselves', members: 'Members', makeAdmin: 'Make admin', makeMember: 'Make member',
     removeMember: 'Remove', removeConfirm: 'Remove {{email}} from the cookbook?', you: 'you', suggestions: 'Suggested changes', noSuggestions: 'No open suggestions.',
     accept: 'Accept', reject: 'Reject', current: 'Current', proposed: 'Proposed', labels: 'Proposed labels', noLabels: 'No proposed labels.',

@@ -113,7 +113,7 @@ export function RecipeEditor({
     }
   }
 
-  const tabLabel = (tb: Tab) => (tb === 'original' ? `${t('edit.original')} · ${t(`edit.langs.${data.originalLanguage}`)}` : t(`edit.langs.${tb}`));
+  const tabLabel = (tb: Tab) => (tb === 'original' ? t('edit.original') : t(`edit.langs.${tb}`));
   const currentText: RecipeText = tab === 'original' ? data.text.original : (data.text[tab] ?? emptyText());
   const textDir = tab === 'original' ? dirFor(data.originalLanguage) : dirFor(tab);
   const textLang = tab === 'original' ? (data.originalLanguage === 'ar-Latn' ? 'ar-Latn' : data.originalLanguage === 'other' ? '' : data.originalLanguage) : tab;
@@ -190,7 +190,10 @@ export function RecipeEditor({
           <div className="tabs lang-tabs" role="tablist">
             {tabs.map((tb) => (
               <button key={tb} type="button" role="tab" aria-selected={tab === tb} className="tab" onClick={() => setTab(tb)}>
-                {tabLabel(tb)}
+                <span className="tab-text">
+                  {tabLabel(tb)}
+                  {tb === 'original' && <small>{t(`edit.langs.${data.originalLanguage}`)}</small>}
+                </span>
                 {tb === 'original' && data.flags.length > 0 && <span className="pill warn">{data.flags.length}</span>}
               </button>
             ))}

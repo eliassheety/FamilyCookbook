@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useCookbook } from '../data/cookbook';
@@ -6,6 +6,7 @@ import { useMemberSession } from '../data/session';
 import { filterRecipes } from '../lib/filter';
 import { tsMs, isUnseen, matchLabels, newRecipes, oftenCooked, relatedLabels, suggestQuickFilters, facetCounts } from '../lib/discover';
 import { useSeen } from '../lib/seen';
+import { useLineClamp } from '../lib/useLineClamp';
 import { iso } from '../lib/recipeText';
 import { RecipeCard, useAddedAgo } from '../components/RecipeCard';
 import { LabelChip } from '../components/LabelChip';
@@ -18,7 +19,8 @@ import { DishArt } from '../components/DishArt';
 const SHELF_MIN = 5;
 
 export default function Home() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
   const { user } = useMemberSession();
   const { recipes, recipesLoaded, labels, labelById, favoriteIds, openDrafts, personByUid, error } = useCookbook();
   const seen = useSeen(user.uid);
@@ -73,6 +75,13 @@ export default function Home() {
     () => (filtering ? relatedLabels(results, labelById, active, 8) : suggestQuickFilters({ results, labelById, now, active, max: 6 })),
     [filtering, results, labelById, active, now],
   );
+
+  const quick = useMemo<('fav' | (typeof suggestions)[number])[]>(
+    () => [...(!favoritesOnly && favoriteIds.size > 0 && !filtering ? (['fav'] as const) : []), ...suggestions],
+    [favoritesOnly, favoriteIds.size, filtering, suggestions],
+  );
+  const barRef = useRef<HTMLDivElement>(null);
+  const shown = useLineClamp(barRef, quick.length, `${lang}|${quick.map((x) => (x === 'fav' ? x : `${x.id}:${x.count}`)).join(',')}|${filterCount}`);
 
   const showShelves = !filtering && live.length >= SHELF_MIN;
   const fresh = useMemo(() => (showShelves ? newRecipes(live, now).slice(0, 10) : []), [showShelves, live, now]);
@@ -177,7 +186,12 @@ export default function Home() {
           <section className="browse" aria-labelledby="all-h">
             <div className="browse-head">
               <h2 id="all-h">{filtering ? t('home.count', { count: results.length }) : t('home.allRecipes')}</h2>
-              {!filtering && <span className="browse-total">{t('home.count', { count: live.length })}</span>}
+              {!filtering && (
+                <span className="browse-total">
+                  <span aria-hidden="true">{live.length}</span>
+                  <span className="sr-only">{t('home.count', { count: live.length })}</span>
+                </span>
+              )}
               <span className="toolbar-spacer" />
               <div className="seg" role="group" aria-label={t('home.view')}>
                 {(['grid', 'list'] as const).map((l) => (
@@ -196,21 +210,26 @@ export default function Home() {
               </div>
             </div>
 
-            <div className="filter-bar">
+            {/* One wrapping row, never wider than the screen: at most two lines, the rest behind "+N". */}
+            <div className="filter-bar" ref={barRef} role="group" aria-label={filtering ? t('home.narrowDown') : t('home.suggested')}>
               <button className={`btn btn-soft filter-open${filterCount ? ' has-count' : ''}`} onClick={() => setSheet(true)} aria-haspopup="dialog">
                 <Icon name="filter" /> {t('home.allFilters')}
                 {filterCount > 0 && <span className="pill">{filterCount}</span>}
               </button>
-              <div className="quick-filters" role="group" aria-label={filtering ? t('home.narrowDown') : t('home.suggested')}>
-                {!favoritesOnly && favoriteIds.size > 0 && !filtering && (
-                  <button type="button" className="chip chip-fav" aria-pressed={false} onClick={() => update({ f: '1' })}>
+              {quick.slice(0, shown).map((q) =>
+                q === 'fav' ? (
+                  <button key="fav" type="button" className="chip chip-fav" aria-pressed={false} onClick={() => update({ f: '1' })}>
                     <Icon name="heart" size={18} /> {t('home.favorites')}
                   </button>
-                )}
-                {suggestions.map((s) => (
-                  <LabelChip key={s.id} id={s.id} label={labelById.get(s.id)} count={s.count} suggest={filtering} onClick={() => toggleLabel(s.id)} />
-                ))}
-              </div>
+                ) : (
+                  <LabelChip key={q.id} id={q.id} label={labelById.get(q.id)} count={q.count} suggest={filtering} onClick={() => toggleLabel(q.id)} />
+                ),
+              )}
+              {shown < quick.length && (
+                <button type="button" className="chip chip-more" onClick={() => setSheet(true)} aria-haspopup="dialog">
+                  {t('home.moreFilters', { count: quick.length - shown })}
+                </button>
+              )}
             </div>
 
             {filtering && (

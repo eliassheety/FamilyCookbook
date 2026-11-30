@@ -14,6 +14,7 @@ import {
   timeOfDayLabelIds,
 } from './discover';
 import { addSeen, parseSeen } from './seen';
+import { countLines } from './useLineClamp';
 import { DEFAULT_LABELS } from '@shared/labels.seed';
 
 const labels = DEFAULT_LABELS.map((l) => ({ ...l, status: 'active' as const }));
@@ -143,5 +144,13 @@ describe('cards', () => {
     expect(keyLabels(['main-course', 'austrian', 'meat', 'kids-favourite'], labelById)).toEqual(['austrian', 'main-course']);
     expect(keyLabels(['cookies', 'christmas'], labelById)).toEqual(['cookies', 'christmas']);
     expect(keyLabels(['unknown'], labelById)).toEqual([]);
+  });
+});
+
+describe('line clamp', () => {
+  it('groups items of one wrapped row despite small vertical offsets', () => {
+    expect(countLines([0, 1, 0, 58, 57, 116])).toBe(3);
+    expect(countLines([0, 2, 1])).toBe(1);
+    expect(countLines([])).toBe(0);
   });
 });

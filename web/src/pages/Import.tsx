@@ -84,10 +84,12 @@ export default function ImportPage() {
   return (
     <div className="page import">
       <PageHeader title={t('import.title')} />
-      <div className="tabs" role="tablist">
+      {/* All ways in, side by side as big equal cards – labels wrap instead of scrolling. */}
+      <div className="choice-grid" role="tablist" aria-label={t('import.title')}>
         {tabs.map(([id, label, icon]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className="tab" onClick={() => setTab(id)}>
-            <Icon name={icon} /> {label}
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className="choice" onClick={() => setTab(id)}>
+            <Icon name={icon} size={28} />
+            <span>{label}</span>
           </button>
         ))}
       </div>

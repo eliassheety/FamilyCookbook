@@ -2,7 +2,7 @@ import { defineLocale } from './define';
 
 export default defineLocale({
   app: { name: 'Familienkochbuch', loading: 'Lädt…', offline: 'Offline – gespeicherte Rezepte werden angezeigt', retry: 'Nochmal versuchen', updated: 'App aktualisiert' },
-  nav: { home: 'Rezepte', collections: 'Kochbücher', add: 'Neu', drafts: 'Entwürfe', settings: 'Einstellungen', admin: 'Admin', main: 'Hauptnavigation' },
+  nav: { settingsShort: 'Profil', home: 'Rezepte', collections: 'Kochbücher', add: 'Neu', drafts: 'Entwürfe', settings: 'Einstellungen', admin: 'Admin', main: 'Hauptnavigation' },
   common: {
     save: 'Speichern', cancel: 'Abbrechen', delete: 'Löschen', edit: 'Bearbeiten', close: 'Schließen', back: 'Zurück', done: 'Fertig', add: 'Hinzufügen',
     remove: 'Entfernen', rename: 'Umbenennen', copy: 'Kopieren', copied: 'Kopiert', yes: 'Ja', no: 'Nein', moveUp: 'Nach oben', moveDown: 'Nach unten',
@@ -32,6 +32,7 @@ export default defineLocale({
     asFilter: 'Filtern nach', countSuffix_one: 'Rezept', countSuffix_other: 'Rezepte', allFilters: 'Filter', narrowDown: 'Weiter eingrenzen', suggested: 'Vorgeschlagene Filter',
     activeFilters: 'Aktive Filter', byName: 'von {{name}}', reset: 'Zurücksetzen', showResults_one: '{{count}} Rezept anzeigen', showResults_other: '{{count}} Rezepte anzeigen',
     tryLabel: 'Kein Titel und keine Zutat passt – aber es gibt ein Label dazu:',
+    moreFilters: '+{{count}} weitere',
     addAnother: 'Noch ein Rezept dazu',
   },
   labelCat: { type: 'Gericht', cuisine: 'Küche', method: 'Zubereitung', diet: 'Ernährung', occasion: 'Anlass', effort: 'Aufwand', ingredient: 'Zutat', other: 'Sonstiges' },
@@ -120,7 +121,7 @@ export default defineLocale({
     ],
   },
   admin: {
-    title: 'Admin', requests: 'Zugangsanfragen', noRequests: 'Keine offenen Anfragen.', approveMember: 'Freischalten', approveAdmin: 'Als Admin freischalten', decline: 'Ablehnen',
+    sectionHint: { requests: 'Wer ins Kochbuch möchte', suggestions: 'Änderungen, die auf ein Ja oder Nein warten', labels: 'Neue Labels, die die KI vorschlägt', members: 'Wer dabei ist, wer Admin ist', trash: 'Gelöschte Rezepte, 30 Tage aufbewahrt' }, title: 'Admin', requests: 'Zugangsanfragen', noRequests: 'Keine offenen Anfragen.', approveMember: 'Freischalten', approveAdmin: 'Als Admin freischalten', decline: 'Ablehnen',
     referredBy: 'Vorgeschlagen von {{name}}', selfRequest: 'Selbst angefragt', members: 'Mitglieder', makeAdmin: 'Zum Admin machen', makeMember: 'Zum Mitglied machen',
     removeMember: 'Entfernen', removeConfirm: '{{email}} aus dem Kochbuch entfernen?', you: 'du', suggestions: 'Änderungsvorschläge', noSuggestions: 'Keine offenen Vorschläge.',
     accept: 'Annehmen', reject: 'Ablehnen', current: 'Aktuell', proposed: 'Vorschlag', labels: 'Vorgeschlagene Labels', noLabels: 'Keine vorgeschlagenen Labels.',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import type { Lang, Member } from '@shared/types';
@@ -14,10 +14,17 @@ import { PageHeader } from '../components/Layout';
 import { LabelChip } from '../components/LabelChip';
 import { SuggestionCard } from '../components/SuggestionCard';
 import { Empty, Spinner, errorMessage } from '../components/States';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { useToast } from '../components/Toast';
 
 type Tab = 'requests' | 'members' | 'suggestions' | 'labels' | 'trash';
+const SECTIONS: { id: Tab; icon: IconName }[] = [
+  { id: 'requests', icon: 'users' },
+  { id: 'suggestions', icon: 'pen' },
+  { id: 'labels', icon: 'tag' },
+  { id: 'members', icon: 'shield' },
+  { id: 'trash', icon: 'trash' },
+];
 
 function useOpen<T>(col: string, field = 'status', value = 'open') {
   const [items, setItems] = useState<(T & { id: string })[] | null>(null);
@@ -238,7 +245,8 @@ export default function Admin() {
   const { labels, recipes } = useCookbook();
   const requests = useOpen<RequestDoc>('accessRequests');
   const suggestions = useOpen<SuggestionDoc>('suggestions');
-  const [tab, setTab] = useState<Tab>('requests');
+  const [params, setParams] = useSearchParams();
+  const tab = (SECTIONS.find((x) => x.id === params.get('s'))?.id ?? null) as Tab | null;
   if (!isAdmin) return <Empty title={t('admin.notAdmin')} />;
 
   const counts: Record<Tab, number> = {
@@ -248,29 +256,40 @@ export default function Admin() {
     labels: labels.filter((l) => l.status === 'proposed').length,
     trash: recipes.filter((r) => r.deletedAt).length,
   };
-  const tabs: [Tab, string][] = [
-    ['requests', t('admin.requests')],
-    ['suggestions', t('admin.suggestions')],
-    ['labels', t('admin.labels')],
-    ['members', t('admin.members')],
-    ['trash', t('admin.trash')],
-  ];
+  // Pushed (not replaced) so the phone's back button returns to the overview.
+  const open = (id: Tab) => setParams({ s: id });
+
+  if (!tab)
+    return (
+      <div className="page admin">
+        <PageHeader title={t('admin.title')}>
+          <Link className="icon-btn" to="/settings" aria-label={t('nav.settings')}>
+            <Icon name="gear" />
+          </Link>
+        </PageHeader>
+        <ul className="section-list">
+          {SECTIONS.map(({ id, icon }) => (
+            <li key={id}>
+              <button type="button" className={`section-card${counts[id] > 0 && id !== 'trash' ? ' has-todo' : ''}`} onClick={() => open(id)}>
+                <span className="section-icon">
+                  <Icon name={icon} />
+                </span>
+                <span className="section-text">
+                  <strong>{t(`admin.${id}`)}</strong>
+                  <small>{t(`admin.sectionHint.${id}`)}</small>
+                </span>
+                {counts[id] > 0 && <span className={`pill${id === 'trash' ? ' muted-pill' : ''}`}>{counts[id]}</span>}
+                <Icon name="back" className="section-chevron flip-ltr" size={20} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
 
   return (
     <div className="page page-wide admin">
-      <PageHeader title={t('admin.title')}>
-        <Link className="icon-btn" to="/settings" aria-label={t('nav.settings')}>
-          <Icon name="gear" />
-        </Link>
-      </PageHeader>
-      <div className="tabs scroll" role="tablist">
-        {tabs.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={tab === id} className="tab" onClick={() => setTab(id)}>
-            {label}
-            {counts[id] > 0 && <span className="pill">{counts[id]}</span>}
-          </button>
-        ))}
-      </div>
+      <PageHeader title={t(`admin.${tab}`)} back onBack={() => (history.state?.idx > 0 ? history.back() : setParams({}, { replace: true }))} />
       {tab === 'requests' && <Requests />}
       {tab === 'members' && <Members />}
       {tab === 'suggestions' && <Suggestions />}
