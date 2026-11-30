@@ -41,7 +41,7 @@ export default defineLocale({
     linkLabel: 'Link oder Rezepttext einfügen', linkPlaceholder: 'https://… oder das ganze Rezept – jede Sprache, auch Arabizi',
     pasteFromClipboard: 'Einfügen', photosLabel: 'Seiten des Rezepts', photosHint: 'Mehrere Seiten? In Lesereihenfolge hinzufügen.',
     takePhoto: 'Foto aufnehmen', fromGallery: 'Aus der Galerie', page: 'Seite {{n}}',
-    sourceLabel: 'Woher stammt es?', sourcePlaceholder: 'z. B. Omas Heft, Sacher-Kochbuch S. 42',
+    sourceLabel: 'Woher stammt es?', sourcePlaceholder: 'z. B. Omas Heft, S. 42',
     start: 'Rezept einlesen', manualBody: 'Mit einem leeren Rezept starten und selbst ausfüllen.', manualStart: 'Loslegen',
     uploading: 'Lade Foto {{n}} von {{total}} hoch…', needInput: 'Füge zuerst einen Link, Text oder ein Foto hinzu.',
     sharedReceived: 'Angekommen – das geteilte Rezept wird gelesen…', tooManyPhotos: 'Höchstens {{max}} Fotos pro Rezept.',

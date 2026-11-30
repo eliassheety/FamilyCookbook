@@ -15,6 +15,8 @@ interface CookbookData {
   personByUid: Map<string, Person>;
   favoriteIds: Set<string>;
   openDrafts: DraftDoc[];
+  /** First drafts snapshot arrived (lets Home show the drafts banner together with the list – no layout shift). */
+  draftsLoaded: boolean;
   error: string | null;
 }
 
@@ -29,6 +31,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
   const [users, setUsers] = useState<Map<string, UserProfile>>(new Map());
   const [favoriteIds, setFavs] = useState<Set<string>>(new Set());
   const [openDrafts, setDrafts] = useState<DraftDoc[]>([]);
+  const [draftsLoaded, setDraftsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,8 +54,14 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
       onSnapshot(collection(db, 'users', user.uid, 'favorites'), (s) => setFavs(new Set(s.docs.map((d) => d.id))), onErr),
       onSnapshot(
         query(collection(db, 'drafts'), where('ownerUid', '==', user.uid), where('status', 'in', ['processing', 'ready', 'failed'])),
-        (s) => setDrafts(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DraftDoc, 'id'>) }))),
-        onErr,
+        (s) => {
+          setDrafts(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DraftDoc, 'id'>) })));
+          setDraftsLoaded(true);
+        },
+        (e) => {
+          onErr(e);
+          setDraftsLoaded(true);
+        },
       ),
     ];
     return () => unsubs.forEach((u) => u());
@@ -80,9 +89,10 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
       personByUid: new Map(people.map((p) => [p.uid, p])),
       favoriteIds,
       openDrafts,
+      draftsLoaded,
       error,
     };
-  }, [recipes, recipesLoaded, labels, members, users, favoriteIds, openDrafts, error]);
+  }, [recipes, recipesLoaded, labels, members, users, favoriteIds, openDrafts, draftsLoaded, error]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

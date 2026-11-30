@@ -7,7 +7,14 @@ const shared = fileURLToPath(new URL('../shared', import.meta.url));
 const src = fileURLToPath(new URL('./src', import.meta.url));
 
 export default defineConfig({
-  resolve: { alias: { '@shared': shared, '@': src } },
+  resolve: {
+    alias: {
+      '@shared': shared,
+      '@': src,
+      // Firestore bundles re2js only for client-side Pipeline regex evaluation, which we don't use (see the stub).
+      re2js: fileURLToPath(new URL('./src/lib/re2js-stub.ts', import.meta.url)),
+    },
+  },
   server: { fs: { allow: ['..'] } },
   plugins: [
     react(),
@@ -61,7 +68,8 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/]/ },
+            // The Functions SDK stays out of this startup chunk: it's loaded on first call (src/firebase.ts).
+            { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/](?!functions)/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler|i18next|react-i18next)[\\/]/ },
           ],
         },

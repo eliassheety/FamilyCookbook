@@ -1,0 +1,64 @@
+{
+  "$comment": "Performance budgets for the mobile checks (npm run test:perf). Lighthouse runs the mobile preset: Moto G class device, 4x CPU slowdown, slow 4G (simulated). Sizes are gzip KB.",
+  "lighthouse": {
+    "runs": 3,
+    "pages": [
+      {
+        "name": "login",
+        "path": "/",
+        "signedIn": false
+      },
+      {
+        "name": "home",
+        "path": "/",
+        "signedIn": true,
+        "role": "admin"
+      },
+      {
+        "name": "recipe",
+        "path": "/r/topfenpalatschinken",
+        "signedIn": true,
+        "role": "admin"
+      }
+    ],
+    "budgets": {
+      "performance": 85,
+      "largest-contentful-paint": 2500,
+      "cumulative-layout-shift": 0.1,
+      "total-blocking-time": 300
+    },
+    "knownGaps": {
+      "$comment": "TEMPORARY per-page allowances where the app does not meet the budgets above yet (measured Nov 2026, median of 3 runs, plus headroom for runner noise). They stop regressions without blocking every deploy. Shrink them as pages get faster and delete an entry once the page meets the real budget – see the report printed by test:perf. Cause: a client-rendered SPA must download and run ~265 KB gzip of JS (React + Firebase) before the first content can paint, which the simulated slow-4G / 4x-CPU phone needs ~3–5 s for; reaching 2.5 s needs pre-rendered HTML or a much smaller startup bundle.",
+      "login": {
+        "largest-contentful-paint": 4000
+      },
+      "home": {
+        "performance": 55,
+        "largest-contentful-paint": 6000,
+        "total-blocking-time": 1000
+      },
+      "recipe": {
+        "performance": 65,
+        "largest-contentful-paint": 6000,
+        "total-blocking-time": 600
+      }
+    }
+  },
+  "bundle": {
+    "$comment": "initialJs = everything the browser downloads before the first screen: the entry chunk and its static imports (incl. App and the home screen), plus the largest of the UI-language chunks (exactly one is loaded at startup). chunks = per-chunk ceilings in gzip KB, matched by the hashed file's name prefix – raise one only with a reason.",
+    "initialJs": 300,
+    "initialEntries": [
+      "index.html"
+    ],
+    "initialOneOf": [
+      "src/i18n/de.ts",
+      "src/i18n/en.ts",
+      "src/i18n/ar.ts"
+    ],
+    "chunks": {
+      "index": 20,
+      "react": 100,
+      "firebase": 150
+    }
+  }
+}

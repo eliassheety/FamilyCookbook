@@ -1,9 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type { Lang } from '@shared/types';
-import en from './en';
-import de from './de';
-import ar from './ar';
 
 export const LANGS: Lang[] = ['de', 'en', 'ar'];
 export const LANG_NAMES: Record<Lang, string> = { de: 'Deutsch', en: 'English', ar: 'العربية' };
@@ -29,7 +26,22 @@ function applyDocumentLang(lang: Lang) {
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
 }
 
+// Only the language in use is downloaded (each locale is its own small chunk, loaded in parallel
+// with the Firebase config at startup) – keeps the first screen's JavaScript small on phones.
+const LOADERS: Record<Lang, () => Promise<{ default: Record<string, unknown> }>> = {
+  de: () => import('./de'),
+  en: () => import('./en'),
+  ar: () => import('./ar'),
+};
+
+async function loadLanguage(lang: Lang) {
+  if (i18n.hasResourceBundle(lang, 'translation')) return;
+  const { default: messages } = await LOADERS[lang]();
+  i18n.addResourceBundle(lang, 'translation', messages, true, true);
+}
+
 export async function setLanguage(lang: Lang) {
+  await loadLanguage(lang);
   localStorage.setItem(STORAGE_KEY, lang);
   applyDocumentLang(lang);
   await i18n.changeLanguage(lang);
@@ -38,11 +50,18 @@ export async function setLanguage(lang: Lang) {
 const initial = detectLanguage();
 applyDocumentLang(initial);
 
-void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, de: { translation: de }, ar: { translation: ar } },
-  lng: initial,
-  fallbackLng: 'de',
-  interpolation: { escapeValue: false },
-});
+/** Resolves once the UI language is loaded – render after this. */
+export const i18nReady: Promise<void> = i18n
+  .use(initReactI18next)
+  .init({
+    resources: {},
+    lng: initial,
+    // Every locale has every key (enforced by defineLocale), so no fallback bundle is needed.
+    fallbackLng: false,
+    interpolation: { escapeValue: false },
+  })
+  .then(() => loadLanguage(initial))
+  .then(() => i18n.changeLanguage(initial))
+  .then(() => undefined);
 
 export default i18n;

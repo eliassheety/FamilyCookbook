@@ -121,7 +121,7 @@ export function RecipeEditor({
   const sourcePanel = hasSource && (
     <aside className={`source-panel${showSource ? ' is-open' : ''}`} aria-label={t('edit.sourcePhotos')}>
       {sourcePhotos.length > 0 && (
-        <div className="source-photos">
+        <div className="source-photos" data-carousel>
           {sourcePhotos.map((p, i) => (
             <button key={p} type="button" className="source-photo" onClick={() => setLightbox(i)} aria-label={`${t('edit.sourcePhotos')} ${i + 1}`}>
               <StorageImage path={p} alt="" />

@@ -2,14 +2,15 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/readex-pro/full.css';
 import './styles/global.css';
-import './i18n';
+import { i18nReady } from './i18n';
 import { initFirebase } from './firebase';
+import App from './App';
 
 const root = createRoot(document.getElementById('root')!);
 
 async function start() {
   try {
-    await initFirebase();
+    await Promise.all([initFirebase(), i18nReady]);
   } catch (e) {
     root.render(
       <div className="state state-error" role="alert" style={{ padding: 24 }}>
@@ -18,7 +19,6 @@ async function start() {
     );
     return;
   }
-  const { default: App } = await import('./App');
   root.render(
     <StrictMode>
       <App />

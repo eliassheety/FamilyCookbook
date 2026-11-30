@@ -176,7 +176,7 @@ export default function RecipeView() {
       <div className="recipe-hero">
         {hero ? (
           <button className="hero-img" onClick={() => setLightbox({ paths: [hero], i: 0 })} aria-label={text.title}>
-            <StorageImage path={hero} alt="" />
+            <StorageImage path={hero} alt="" loading="eager" fetchPriority="high" />
           </button>
         ) : (
           <div className="hero-img hero-empty" aria-hidden="true">
@@ -253,7 +253,7 @@ export default function RecipeView() {
       <div className="recipe-body">
         {recipe.deletedAt && <div className="callout callout-warn">{t('recipe.inTrash')}</div>}
         {canEdit && <SuggestionsPanel recipe={recipe} items={openSuggestions} focusId={focusSuggestion} />}
-        <header className="recipe-head" dir={textDir} lang={isOriginal && recipe.originalLanguage === 'ar-Latn' ? 'ar-Latn' : undefined}>
+        <header className="recipe-head" dir={textDir} lang={isOriginal ? (recipe.originalLanguage === 'other' ? undefined : recipe.originalLanguage) : lang}>
           <h1 className="recipe-title">{text.title}</h1>
           {text.description && <p className="recipe-desc">{text.description}</p>}
         </header>
@@ -380,7 +380,7 @@ export default function RecipeView() {
         {recipe.originalImages.length > 0 && (
           <section aria-labelledby="orig-h">
             <h2 id="orig-h">{t('recipe.originalPhotos')}</h2>
-            <div className="gallery">
+            <div className="gallery" data-carousel>
               {recipe.originalImages.map((p, i) => (
                 <button key={p} className="thumb" onClick={() => setLightbox({ paths: recipe.originalImages, i })} aria-label={`${t('recipe.originalPhotos')} ${i + 1}`}>
                   <StorageImage path={p} alt="" />
@@ -395,7 +395,7 @@ export default function RecipeView() {
             <h2 id="cooked-h">
               {t('recipe.cookedGallery')} <span className="pill">{recipe.cookedCount || cookedPhotos.length}</span>
             </h2>
-            <div className="gallery">
+            <div className="gallery" data-carousel>
               {cookedPhotos.map((p, i) => (
                 <figure key={p} className="cooked">
                   <button className="thumb" onClick={() => setLightbox({ paths: cookedPhotos, i })} aria-label={`${t('recipe.cookedGallery')} ${i + 1}`}>

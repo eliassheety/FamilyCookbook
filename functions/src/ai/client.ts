@@ -49,6 +49,33 @@ function retryAfterMs(err: unknown): number | undefined {
 
 export const MAX_RETRIES = 2;
 
+/** Models that rejected a forced tool_choice ("tool"/"any") — we then use "auto" + an explicit instruction. */
+const noForcedToolChoice = new Set<string>();
+
+function isForcedToolChoiceError(err: unknown): boolean {
+  const e = err as { status?: number; message?: string; error?: unknown } | undefined;
+  if (!e || e.status !== 400) return false;
+  const msg = `${e.message ?? ''} ${JSON.stringify(e.error ?? '')}`;
+  return /tool_choice/i.test(msg) && /not supported/i.test(msg);
+}
+
+/** Rewrites a forced tool_choice into "auto" and appends an instruction to call that tool. */
+export function relaxToolChoice(params: Record<string, unknown>): Record<string, unknown> {
+  const tc = params.tool_choice as { type?: string; name?: string } | undefined;
+  if (!tc || (tc.type !== 'tool' && tc.type !== 'any')) return params;
+  const tools = (params.tools as { name: string }[] | undefined) ?? [];
+  const name = tc.type === 'tool' ? tc.name : tools[0]?.name;
+  const nudge = `Answer ONLY by calling the tool "${name}" exactly once with the complete result. Do not reply with plain text.`;
+  const messages = [...((params.messages as { role: string; content: unknown }[]) ?? [])];
+  const last = messages[messages.length - 1];
+  if (last && last.role === 'user') {
+    const content = Array.isArray(last.content) ? [...last.content] : [{ type: 'text', text: String(last.content ?? '') }];
+    content.push({ type: 'text', text: nudge });
+    messages[messages.length - 1] = { ...last, content };
+  }
+  return { ...params, tool_choice: { type: 'auto' }, messages };
+}
+
 /** One Messages API call with max 2 retries (exponential backoff, honours retry-after) on 429/5xx/connection errors. */
 export async function callModel(
   client: AiClient,
@@ -57,14 +84,21 @@ export async function callModel(
   op: UsageInfo['op'],
 ): Promise<AiMessageResponse> {
   const sleep = o?.sleep ?? sleepDefault;
+  const model = String(params.model);
+  if (noForcedToolChoice.has(model)) params = relaxToolChoice(params);
   let attempt = 0;
   for (;;) {
     attempt++;
     try {
       const res = await client.messages.create(params);
-      o?.onUsage?.({ op, model: String(params.model), usage: res.usage, attempts: attempt });
+      o?.onUsage?.({ op, model, usage: res.usage, attempts: attempt });
       return res;
     } catch (err) {
+      if (isForcedToolChoiceError(err) && !noForcedToolChoice.has(model)) {
+        noForcedToolChoice.add(model);
+        params = relaxToolChoice(params);
+        continue;
+      }
       if (attempt > MAX_RETRIES || !isRetryable(err)) throw err;
       const base = 1000 * 3 ** (attempt - 1); // 1s, 3s
       await sleep(retryAfterMs(err) ?? base + Math.floor(Math.random() * 300));

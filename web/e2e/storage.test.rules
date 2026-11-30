@@ -1,0 +1,11 @@
+rules_version = '2';
+// TEST-ONLY Storage rules for the e2e mobile checks (never deployed; firebase.json points at ../storage.rules).
+// The real rules call firestore.exists()/get(), which hang in the Storage emulator; layout checks only need
+// signed-in reads (photos) — writes go through the emulator admin token during seeding.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{all=**} {
+      allow read: if request.auth != null;
+    }
+  }
+}

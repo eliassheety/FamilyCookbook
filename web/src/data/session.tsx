@@ -1,5 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, GoogleAuthProvider, signOut as fbSignOut, getRedirectResult, type User } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  GoogleAuthProvider,
+  signOut as fbSignOut,
+  getRedirectResult,
+  browserPopupRedirectResolver,
+  type User,
+} from 'firebase/auth';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import type { Lang, Member, UserProfile } from '@shared/types';
 import { auth, db } from '../firebase';
@@ -21,6 +30,13 @@ export interface Session {
 
 const Ctx = createContext<Session | null>(null);
 const MEMBER_CACHE = 'fkb.member';
+/** Set while a redirect sign-in is under way, so the result is only fetched when there is one. */
+const REDIRECT_PENDING = 'fkb.redirectPending';
+
+/** Loads Google's sign-in helper ahead of the tap (the popup must open without delay on phones). */
+export function prepareSignIn() {
+  getRedirectResult(auth, browserPopupRedirectResolver).catch(() => undefined);
+}
 
 export const emailKey = (email: string | null | undefined) => (email ?? '').trim().toLowerCase();
 
@@ -31,7 +47,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
   useEffect(() => {
-    getRedirectResult(auth).catch(() => undefined);
+    if (sessionStorage.getItem(REDIRECT_PENDING)) {
+      sessionStorage.removeItem(REDIRECT_PENDING);
+      getRedirectResult(auth, browserPopupRedirectResolver).catch(() => undefined);
+    }
     let unsubMember: (() => void) | undefined;
     let unsubProfile: (() => void) | undefined;
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -82,11 +101,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
-      await signInWithPopup(auth, provider);
+      await signInWithPopup(auth, provider, browserPopupRedirectResolver);
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-      await signInWithRedirect(auth, provider);
+      sessionStorage.setItem(REDIRECT_PENDING, '1');
+      await signInWithRedirect(auth, provider, browserPopupRedirectResolver);
     }
   }, []);
 

@@ -109,7 +109,7 @@ function CommentItem({ c, recipeId, names }: { c: CommentDoc; recipeId: string; 
         </>
       )}
       {c.imagePaths?.length > 0 && (
-        <div className="comment-photos">
+        <div className="comment-photos" data-carousel>
           {c.imagePaths.map((p, i) => (
             <button key={p} className="thumb" onClick={() => setLightbox(i)} aria-label={`${authorName} ${i + 1}`}>
               <StorageImage path={p} alt="" />

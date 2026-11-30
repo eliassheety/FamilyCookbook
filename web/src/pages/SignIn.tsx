@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Lang } from '@shared/types';
-import { useSession } from '../data/session';
+import { prepareSignIn, useSession } from '../data/session';
 import { LANGS, LANG_NAMES, setLanguage } from '../i18n';
 import { errorMessage } from '../components/States';
 
@@ -23,6 +23,7 @@ export default function SignIn() {
   const { signIn } = useSession();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  useEffect(prepareSignIn, []);
   return (
     <div className="welcome">
       <div className="welcome-plate">

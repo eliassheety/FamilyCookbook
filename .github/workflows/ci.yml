@@ -19,3 +19,33 @@ jobs:
       - run: npm --prefix web run typecheck
       - run: npm --prefix web test
       - run: npm --prefix web run build
+
+  # "Real phone" checks: layout at 360/412/768 px in de/en/ar + Lighthouse mobile budgets (web/e2e).
+  mobile-checks:
+    needs: check
+    if: github.event_name == 'push'   # non-main pushes (main runs it in deploy.yml)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-java@v4   # Firestore/Storage emulators run on Java
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-v14
+      - run: npm ci --prefix web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Layout checks + Lighthouse (npm run test:ui)
+        run: npm --prefix web run test:ui
+        env: { CI: 'true' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-checks-${{ github.run_id }}
+          path: web/e2e/artifacts
+          retention-days: 14
+          if-no-files-found: ignore

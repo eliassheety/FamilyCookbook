@@ -84,3 +84,15 @@ Mail language = recipient's `users/{uid}.language` (fallback de). Templates live
 
 ## AI rate limit
 Per user and day (Vienna date) `aiUsage/{uid}_{YYYY-MM-DD}` counts AI calls (`onDraftCreated`, `reprocessDraft`, `translateRecipe`); limit 60/day. Over the limit: draft → `failed`, callables → `resource-exhausted`.
+
+## Mobile checks (web/e2e) — run on every push
+`npm --prefix web run test:ui` (= `test:mobile` + `test:perf`; needs Java for the emulators). One run of `e2e/run.ts`:
+starts the Auth/Firestore/Storage emulators (project `demo-kochbuch`, repo `firestore.rules`, test-only `e2e/storage.test.rules`),
+seeds realistic data (`e2e/seed.ts`), builds the production bundle with emulator config into `e2e/.build` and serves it gzip'ed (`e2e/serve.ts`).
+- **Layout** (`mobile.spec.ts`, Playwright/Chromium): every screen in `e2e/scenarios.ts` × 360×780 / 412×915 / 768×1024 × de/en/ar.
+  Fails on: horizontal overflow, sideways scrollers not marked `data-carousel` (or carousels that don't peek the next item),
+  clipped control labels and input placeholders, tap targets < 44 px (exceptions: `data-allow-small`), bottom nav covering content, wrong `dir`.
+  Screenshots + per-screen findings: `web/e2e/artifacts/` (uploaded as a CI artifact).
+- **Performance** (`perf.ts`, Lighthouse mobile preset) for login, home, recipe, and the bundle budget (`bundle-size.ts`). Budgets: `e2e/budgets.json`
+  (its `knownGaps` are temporary per-page allowances — shrink them, don't grow them).
+- CI: job `mobile-checks` (deploy waits for it; also runs for pushes to other branches).

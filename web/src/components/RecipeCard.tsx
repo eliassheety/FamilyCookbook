@@ -25,16 +25,29 @@ export function useAddedAgo() {
 }
 
 /** Photo, or – for handwritten / photo-less recipes – a painted dish chosen from labels and title. */
-export function RecipeThumb({ recipe }: { recipe: RecipeDoc }) {
+export function RecipeThumb({ recipe, priority = false }: { recipe: RecipeDoc; /** Above the fold: load right away (LCP). */ priority?: boolean }) {
   const img = cardImagePath(recipe); // small thumb.jpg when available; the recipe page hero keeps mainImage
-  if (img) return <StorageImage path={img} alt="" />;
+  if (img) return priority ? <StorageImage path={img} alt="" loading="eager" fetchPriority="high" /> : <StorageImage path={img} alt="" />;
   // every known title (original + translations) – "Hummus", "حمص" and "Hummus with tahini" all count
   const titles = Object.values(recipe.text).map((t) => t?.title ?? '').join(' ');
   const { dish, tone } = dishFor(recipe.labels, titles);
   return <DishArt dish={dish} tone={tone} />;
 }
 
-export function RecipeCard({ recipe, layout = 'grid', unseen = false, addedBy }: { recipe: RecipeDoc; layout?: CardLayout; unseen?: boolean; addedBy?: string }) {
+export function RecipeCard({
+  recipe,
+  layout = 'grid',
+  unseen = false,
+  addedBy,
+  priority = false,
+}: {
+  recipe: RecipeDoc;
+  layout?: CardLayout;
+  unseen?: boolean;
+  addedBy?: string;
+  /** First cards on screen: photo loads eagerly with high priority. */
+  priority?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
   const { labelById, favoriteIds } = useCookbook();
@@ -48,7 +61,7 @@ export function RecipeCard({ recipe, layout = 'grid', unseen = false, addedBy }:
   return (
     <Link to={`/r/${recipe.id}`} className={`recipe-card layout-${layout}${unseen ? ' is-unseen' : ''}`}>
       <div className="recipe-card-img">
-        <RecipeThumb recipe={recipe} />
+        <RecipeThumb recipe={recipe} priority={priority} />
         {unseen && <span className="badge-new">{t('home.newBadge')}</span>}
         {fav && (
           <span className="recipe-card-fav">

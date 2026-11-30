@@ -11,3 +11,7 @@ firestore-debug.log
 ui-debug.log
 .DS_Store
 coverage/
+# e2e mobile checks (web/e2e): screenshots, reports, emulator build
+web/e2e/artifacts/
+web/e2e/.build/
+web/e2e/.emu/

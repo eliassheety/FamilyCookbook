@@ -46,7 +46,7 @@ export default defineLocale({
     linkLabel: 'الصق رابط أو نص الوصفة', linkPlaceholder: 'https://… أو الوصفة كاملة – بأي لغة، حتى بالعربيزي',
     pasteFromClipboard: 'لصق', photosLabel: 'صفحات الوصفة', photosHint: 'في أكتر من صفحة؟ زيدهن بترتيب القراءة.',
     takePhoto: 'صوّر', fromGallery: 'من الصور', page: 'صفحة {{n}}',
-    sourceLabel: 'من وين الوصفة؟', sourcePlaceholder: 'مثلاً دفتر التيتا، كتاب طبخ صفحة ٤٢',
+    sourceLabel: 'من وين الوصفة؟', sourcePlaceholder: 'مثلاً دفتر التيتا، صفحة ٤٢',
     start: 'اقرأ الوصفة', manualBody: 'ابدأ بوصفة فاضية وعبّيها بنفسك.', manualStart: 'يلّا نبلّش',
     uploading: 'عم يرفع الصورة {{n}} من {{total}}…', needInput: 'زيد رابط أو نص أو صورة بالأول.',
     sharedReceived: 'وصلت – عم نقرأ الوصفة المشاركة…', tooManyPhotos: 'بالكتير {{max}} صور لكل وصفة.',

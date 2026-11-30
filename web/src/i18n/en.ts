@@ -39,7 +39,7 @@ const en = {
     linkLabel: 'Paste a link or the recipe text', linkPlaceholder: 'https://… or the whole recipe – any language, Arabizi works too',
     pasteFromClipboard: 'Paste', photosLabel: 'Pages of the recipe', photosHint: 'Several pages? Add them in reading order.',
     takePhoto: 'Take photo', fromGallery: 'From gallery', page: 'Page {{n}}',
-    sourceLabel: 'Where is it from?', sourcePlaceholder: 'e.g. Oma’s notebook, Sacher cookbook p. 42',
+    sourceLabel: 'Where is it from?', sourcePlaceholder: 'e.g. Oma’s notebook, p. 42',
     start: 'Read recipe', manualBody: 'Start with an empty recipe and fill it in yourself.', manualStart: 'Start writing',
     uploading: 'Uploading photo {{n}} of {{total}}…', needInput: 'Add a link, some text or a photo first.',
     sharedReceived: 'Got it – reading the shared recipe…', tooManyPhotos: 'At most {{max}} photos per recipe.',

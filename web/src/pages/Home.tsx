@@ -22,7 +22,7 @@ export default function Home() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { user } = useMemberSession();
-  const { recipes, recipesLoaded, labels, labelById, favoriteIds, openDrafts, personByUid, error } = useCookbook();
+  const { recipes, recipesLoaded, draftsLoaded, labels, labelById, favoriteIds, openDrafts, personByUid, error } = useCookbook();
   const seen = useSeen(user.uid);
   const addedAgo = useAddedAgo();
   const [params, setParams] = useSearchParams();
@@ -135,7 +135,7 @@ export default function Home() {
 
       {error && !recipes.length ? (
         <ErrorState message={error} onRetry={() => location.reload()} />
-      ) : !recipesLoaded ? (
+      ) : !recipesLoaded || !draftsLoaded ? (
         <Spinner />
       ) : live.length === 0 ? (
         <div className="home-empty">
@@ -158,10 +158,10 @@ export default function Home() {
                 <h2 id="new-h">{t('home.newTitle')}</h2>
                 {freshUnseen > 0 && <span className="shelf-note">{t('home.unseen', { count: freshUnseen })}</span>}
               </div>
-              <ul className="shelf-track">
-                {fresh.map((r) => (
+              <ul className="shelf-track" data-carousel>
+                {fresh.map((r, i) => (
                   <li key={r.id}>
-                    <RecipeCard recipe={r} layout="feature" unseen={unseenIds.has(r.id)} addedBy={addedAgo(r, nameOf(r.addedBy, r.addedByName), now)} />
+                    <RecipeCard recipe={r} layout="feature" priority={i < 2} unseen={unseenIds.has(r.id)} addedBy={addedAgo(r, nameOf(r.addedBy, r.addedByName), now)} />
                   </li>
                 ))}
               </ul>
@@ -173,7 +173,7 @@ export default function Home() {
               <div className="shelf-head">
                 <h2 id="cooked-h">{t('home.oftenCooked')}</h2>
               </div>
-              <ul className="shelf-track">
+              <ul className="shelf-track" data-carousel>
                 {often.map((r) => (
                   <li key={r.id}>
                     <RecipeCard recipe={r} layout="mini" />
@@ -298,9 +298,9 @@ export default function Home() {
               />
             ) : (
               <ul className={`recipe-${layout}`}>
-                {results.map((r) => (
+                {results.map((r, i) => (
                   <li key={r.id}>
-                    <RecipeCard recipe={r} layout={layout} unseen={unseenIds.has(r.id)} />
+                    <RecipeCard recipe={r} layout={layout} priority={!showShelves && i < 2} unseen={unseenIds.has(r.id)} />
                   </li>
                 ))}
                 {!filtering && live.length < SHELF_MIN && (
