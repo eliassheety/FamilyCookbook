@@ -70,7 +70,7 @@ jobs:
             run.googleapis.com eventarc.googleapis.com pubsub.googleapis.com secretmanager.googleapis.com \
             cloudscheduler.googleapis.com firebasehosting.googleapis.com firebaserules.googleapis.com \
             firebasestorage.googleapis.com firestore.googleapis.com storage.googleapis.com \
-            iamcredentials.googleapis.com cloudresourcemanager.googleapis.com
+            iamcredentials.googleapis.com cloudresourcemanager.googleapis.com cloudbilling.googleapis.com
       - name: Sync function secrets
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

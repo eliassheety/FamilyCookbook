@@ -12,7 +12,7 @@ Firebase project **FamilyCookbook** (`familycookbook-28a20`), Blaze plan with bu
 - Keyless GitHub login: Workload Identity pool `github`, provider `familycookbook`, accepting only the repository
   `eliassheety/FamilyCookbook`, allowed to act as `github-deploy`.
 
-- APIs enabled: IAM Service Account Credentials (needed once for keyless login).
+- APIs enabled: IAM Service Account Credentials (keyless login), Cloud Billing (deploy check).
 - One-time service-agent permissions: compute SA → Cloud Run Invoker + Eventarc Event Receiver;
   Pub/Sub service agent → Service Account Token Creator.
 
