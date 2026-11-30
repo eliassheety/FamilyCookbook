@@ -18,7 +18,7 @@ export type MailData =
 
 type Copy = { subject: string; lines: string[]; button?: string };
 
-const APP = { de: 'Familienkochbuch', en: 'Family Cookbook', ar: 'كتاب طبخ العائلة' } as const;
+const APP = { de: 'Familienkochbuch', en: 'Family Cookbook', ar: 'كتاب طبخ العيلة' } as const;
 
 function copy(lang: Lang, d: MailData): Copy {
   switch (d.kind) {
@@ -26,45 +26,45 @@ function copy(lang: Lang, d: MailData): Copy {
       return {
         de: { subject: `${d.authorName} hat dich bei „${d.recipeTitle}“ erwähnt`, lines: [`${d.authorName} hat dich in einem Kommentar zu „${d.recipeTitle}“ erwähnt:`], button: 'Kommentar ansehen' },
         en: { subject: `${d.authorName} mentioned you on “${d.recipeTitle}”`, lines: [`${d.authorName} mentioned you in a comment on “${d.recipeTitle}”:`], button: 'View comment' },
-        ar: { subject: `${d.authorName} ذكرك في «${d.recipeTitle}»`, lines: [`ذكرك ${d.authorName} في تعليق على «${d.recipeTitle}»:`], button: 'عرض التعليق' },
+        ar: { subject: `${d.authorName} ذكرك بـ «${d.recipeTitle}»`, lines: [`${d.authorName} ذكرك بتعليق على «${d.recipeTitle}»:`], button: 'شوف التعليق' },
       }[lang];
     case 'accessRequest': {
       const who = d.name ? `${d.name} <${d.email}>` : d.email;
       return {
         de: { subject: `Zugangsanfrage: ${d.email}`, lines: [d.referredByName ? `${d.referredByName} möchte ${who} ins Familienkochbuch einladen.` : `${who} bittet um Zugang zum Familienkochbuch.`], button: 'Anfrage prüfen' },
         en: { subject: `Access request: ${d.email}`, lines: [d.referredByName ? `${d.referredByName} would like to invite ${who} to the family cookbook.` : `${who} is asking for access to the family cookbook.`], button: 'Review request' },
-        ar: { subject: `طلب انضمام: ${d.email}`, lines: [d.referredByName ? `يرغب ${d.referredByName} في دعوة ${who} إلى كتاب طبخ العائلة.` : `يطلب ${who} الانضمام إلى كتاب طبخ العائلة.`], button: 'مراجعة الطلب' },
+        ar: { subject: `طلب دخول: ${d.email}`, lines: [d.referredByName ? `${d.referredByName} بدّو يدعي ${who} على كتاب طبخ العيلة.` : `${who} عم يطلب يفوت على كتاب طبخ العيلة.`], button: 'شوف الطلب' },
       }[lang];
     }
     case 'accessApproved':
       return {
         de: { subject: 'Willkommen im Familienkochbuch', lines: ['Du hast jetzt Zugang zum Familienkochbuch. Melde dich mit deinem Google-Konto an (diese E-Mail-Adresse).'], button: 'Kochbuch öffnen' },
         en: { subject: 'Welcome to the family cookbook', lines: ['You now have access to the family cookbook. Sign in with your Google account (this email address).'], button: 'Open cookbook' },
-        ar: { subject: 'أهلاً بك في كتاب طبخ العائلة', lines: ['أصبح بإمكانك الآن الدخول إلى كتاب طبخ العائلة. سجّل الدخول بحساب Google (بهذا البريد الإلكتروني).'], button: 'فتح كتاب الطبخ' },
+        ar: { subject: 'أهلا وسهلا بكتاب طبخ العيلة', lines: ['هلّق فيك تفوت على كتاب طبخ العيلة. سجّل الدخول بحساب Google تبعك (بهالإيميل).'], button: 'افتح كتاب الطبخ' },
       }[lang];
     case 'accessDeclined':
       return {
         de: { subject: `Einladung für ${d.email} abgelehnt`, lines: [`Deine Einladung für ${d.email} wurde von einem Admin abgelehnt.`] },
         en: { subject: `Invitation for ${d.email} declined`, lines: [`Your invitation for ${d.email} was declined by an admin.`] },
-        ar: { subject: `تم رفض دعوة ${d.email}`, lines: [`رفض أحد المشرفين دعوتك لـ ${d.email}.`] },
+        ar: { subject: `ما انقبلت دعوة ${d.email}`, lines: [`واحد من المسؤولين ما قبل دعوتك لـ ${d.email}.`] },
       }[lang];
     case 'suggestionNew':
       return {
         de: { subject: `Änderungsvorschlag für „${d.recipeTitle}“`, lines: [`${d.suggestedByName} schlägt eine Änderung an „${d.recipeTitle}“ vor.`], button: 'Vorschlag ansehen' },
         en: { subject: `Suggested edit for “${d.recipeTitle}”`, lines: [`${d.suggestedByName} suggested an edit to “${d.recipeTitle}”.`], button: 'View suggestion' },
-        ar: { subject: `اقتراح تعديل على «${d.recipeTitle}»`, lines: [`اقترح ${d.suggestedByName} تعديلاً على «${d.recipeTitle}».`], button: 'عرض الاقتراح' },
+        ar: { subject: `اقتراح تعديل على «${d.recipeTitle}»`, lines: [`${d.suggestedByName} اقترح تعديل على «${d.recipeTitle}».`], button: 'شوف الاقتراح' },
       }[lang];
     case 'suggestionDecided':
       return d.accepted
         ? {
             de: { subject: `Vorschlag übernommen: „${d.recipeTitle}“`, lines: [`Dein Änderungsvorschlag für „${d.recipeTitle}“ wurde übernommen. Danke!`], button: 'Rezept ansehen' },
             en: { subject: `Suggestion accepted: “${d.recipeTitle}”`, lines: [`Your suggested edit to “${d.recipeTitle}” was accepted. Thanks!`], button: 'View recipe' },
-            ar: { subject: `تم قبول اقتراحك: «${d.recipeTitle}»`, lines: [`تم قبول اقتراحك لتعديل «${d.recipeTitle}». شكراً!`], button: 'عرض الوصفة' },
+            ar: { subject: `انقبل اقتراحك: «${d.recipeTitle}»`, lines: [`انقبل تعديلك على «${d.recipeTitle}». يسلمو!`], button: 'شوف الوصفة' },
           }[lang]
         : {
             de: { subject: `Vorschlag nicht übernommen: „${d.recipeTitle}“`, lines: [`Dein Änderungsvorschlag für „${d.recipeTitle}“ wurde nicht übernommen.`], button: 'Rezept ansehen' },
             en: { subject: `Suggestion not accepted: “${d.recipeTitle}”`, lines: [`Your suggested edit to “${d.recipeTitle}” was not accepted.`], button: 'View recipe' },
-            ar: { subject: `لم يتم قبول اقتراحك: «${d.recipeTitle}»`, lines: [`لم يتم قبول اقتراحك لتعديل «${d.recipeTitle}».`], button: 'عرض الوصفة' },
+            ar: { subject: `ما انقبل اقتراحك: «${d.recipeTitle}»`, lines: [`تعديلك على «${d.recipeTitle}» ما انقبل.`], button: 'شوف الوصفة' },
           }[lang];
   }
 }
@@ -84,7 +84,7 @@ function link(d: MailData): string | undefined {
 const FOOTER: Record<Lang, string> = {
   de: 'Diese E-Mail wurde automatisch vom Familienkochbuch gesendet.',
   en: 'This email was sent automatically by the family cookbook.',
-  ar: 'تم إرسال هذه الرسالة تلقائياً من كتاب طبخ العائلة.',
+  ar: 'هالإيميل انبعت أوتوماتيكياً من كتاب طبخ العيلة.',
 };
 
 export function renderMail(lang: Lang, d: MailData): RenderedMail {
