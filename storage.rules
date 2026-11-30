@@ -37,11 +37,11 @@ service firebase.storage {
       allow delete: if isMember() && request.auth.uid == uid;
     }
 
-    // Full-quality originals (kept forever). Members may add new files; only author/admin replace or delete.
+    // Full-quality originals (kept forever). Written only by functions (onRecipeCreated copies the
+    // draft's uploads here); clients upload to uploads/{uid}/… instead. Author/admin may delete.
     match /recipes/{recipeId}/original/{file} {
       allow read: if isMember();
-      allow create, update: if isMember() && isImage()
-        && (resource == null || isRecipeAuthorOrAdmin(recipeId));
+      allow create, update: if false;
       allow delete: if isMember() && isRecipeAuthorOrAdmin(recipeId);
     }
 

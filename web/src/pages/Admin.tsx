@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import type { Lang, Member, RecipeText, Suggestion } from '@shared/types';
+import type { Lang, Member } from '@shared/types';
 import { db, call } from '../firebase';
 import { useMemberSession } from '../data/session';
 import { useCookbook } from '../data/cookbook';
 import { restoreRecipe } from '../data/api';
-import { tsMillis, tsToDate, type RecipeDoc, type RequestDoc, type SuggestionDoc } from '../data/types';
-import { diffLines, type DiffLine } from '../lib/diff';
+import { tsMillis, tsToDate, type RequestDoc, type SuggestionDoc } from '../data/types';
 import { displayTitle, iso } from '../lib/recipeText';
 import { intlLocale } from '../i18n';
 import { PageHeader } from '../components/Layout';
-import { LabelChip, labelName } from '../components/LabelChip';
+import { LabelChip } from '../components/LabelChip';
+import { SuggestionCard } from '../components/SuggestionCard';
 import { Empty, Spinner, errorMessage } from '../components/States';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
@@ -54,9 +54,11 @@ function useAction() {
 function Requests() {
   const { t } = useTranslation();
   const items = useOpen<RequestDoc>('accessRequests');
+  const { personByUid } = useCookbook();
   const { busy, run } = useAction();
   if (!items) return <Spinner />;
   if (!items.length) return <Empty title={t('admin.noRequests')} />;
+  const referrer = (r: RequestDoc) => (r.referredBy && personByUid.get(r.referredBy)?.name) || r.referredByName || '';
   return (
     <ul className="admin-list">
       {items.map((r) => (
@@ -64,7 +66,7 @@ function Requests() {
           <div>
             <strong>{r.name || r.email}</strong>
             <small dir="ltr">{r.email}</small>
-            <small>{r.type === 'referral' ? t('admin.referredBy', { name: iso(r.referredByName ?? '') }) : t('admin.selfRequest')}</small>
+            <small>{r.type === 'referral' ? t('admin.referredBy', { name: iso(referrer(r)) }) : t('admin.selfRequest')}</small>
             {r.note && <p dir="auto">{r.note}</p>}
           </div>
           <div className="btn-row">
@@ -128,78 +130,6 @@ function Members() {
           </li>
         ))}
     </ul>
-  );
-}
-
-/** Flattens the editable parts of a recipe into comparable lines. */
-function recipeLines(text: RecipeText | undefined, meta: Pick<Suggestion['proposed'], 'servings' | 'prepMinutes' | 'cookMinutes' | 'totalMinutes' | 'labels' | 'source'>, labelText: (id: string) => string): string[] {
-  if (!text) return [];
-  return [
-    `# ${text.title}`,
-    ...(text.description ? [text.description] : []),
-    ...text.ingredients.map((i) => `• ${[i.amount ?? '', i.unit ?? '', i.name, i.note ? `(${i.note})` : ''].filter(Boolean).join(' ')}`),
-    ...text.steps.map((s, k) => `${k + 1}. ${s}`),
-    ...(text.notes ? [`✎ ${text.notes}`] : []),
-    `⏲ ${meta.servings ?? '–'} / ${meta.prepMinutes ?? '–'} / ${meta.cookMinutes ?? '–'} / ${meta.totalMinutes ?? '–'}`,
-    `🏷 ${meta.labels.map(labelText).join(', ')}`,
-    `↗ ${[meta.source.name, meta.source.author, meta.source.url].filter(Boolean).join(' · ')}`,
-  ];
-}
-
-function DiffColumn({ lines, side }: { lines: DiffLine[]; side: 'old' | 'new' }) {
-  return (
-    <div className="diff-col" dir="auto">
-      {lines
-        .filter((l) => l.kind === 'same' || (side === 'old' ? l.kind === 'del' : l.kind === 'add'))
-        .map((l, i) => (
-          <div key={i} className={`diff-line diff-${l.kind}`}>
-            {l.text}
-          </div>
-        ))}
-    </div>
-  );
-}
-
-function SuggestionCard({ s, recipe }: { s: SuggestionDoc; recipe?: RecipeDoc }) {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language as Lang;
-  const { labelById } = useCookbook();
-  const { busy, run } = useAction();
-  const lt = (id: string) => labelName(labelById.get(id), id, lang);
-  const before = recipe ? recipeLines(recipe.text.original, { ...recipe, servings: recipe.servings ?? null, prepMinutes: recipe.prepMinutes ?? null, cookMinutes: recipe.cookMinutes ?? null, totalMinutes: recipe.totalMinutes ?? null }, lt) : [];
-  const after = recipeLines(s.proposed.text.original, s.proposed, lt);
-  const diff = diffLines(before, after);
-  return (
-    <li className="suggestion">
-      <header>
-        <strong>{t('admin.suggestedBy', { name: iso(s.suggestedByName) })}</strong>{' '}
-        {recipe && (
-          <Link to={`/r/${recipe.id}`} dir="auto">
-            {t('admin.forRecipe', { title: iso(displayTitle(recipe, lang)) })}
-          </Link>
-        )}
-        {s.message && <p dir="auto">“{s.message}”</p>}
-        {recipe && recipe.version !== s.baseVersion && <p className="muted small">v{s.baseVersion} → v{recipe.version}</p>}
-      </header>
-      <div className="diff">
-        <div>
-          <h4>{t('admin.current')}</h4>
-          <DiffColumn lines={diff} side="old" />
-        </div>
-        <div>
-          <h4>{t('admin.proposed')}</h4>
-          <DiffColumn lines={diff} side="new" />
-        </div>
-      </div>
-      <div className="btn-row">
-        <button className="btn btn-primary" disabled={!!busy} onClick={() => run(s.id, () => call('decideSuggestion', { suggestionId: s.id, accept: true }))}>
-          <Icon name="check" /> {t('admin.accept')}
-        </button>
-        <button className="btn btn-soft danger" disabled={!!busy} onClick={() => run(s.id, () => call('decideSuggestion', { suggestionId: s.id, accept: false }))}>
-          {t('admin.reject')}
-        </button>
-      </div>
-    </li>
   );
 }
 

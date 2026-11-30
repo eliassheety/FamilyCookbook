@@ -3,7 +3,7 @@ import { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } from 'firebas
 import { logger } from 'firebase-functions';
 import { ANTHROPIC_API_KEY, MAIL_SECRETS, appUrl } from './lib/config';
 import { db, bucket, FieldValue } from './lib/firebase';
-import { memberRecipientByUid, type Recipient } from './lib/people';
+import { displayNameOf, memberRecipientByUid, type Recipient } from './lib/people';
 import { validateMentions } from './lib/util';
 import { sendMail, type Attachment } from './email/mailer';
 import { translateComment } from './ai';
@@ -66,6 +66,7 @@ async function mentionMails(recipeId: string, commentId: string, c: Comment): Pr
     }
   }
   const link = `${appUrl()}/r/${recipeId}#c-${commentId}`;
+  const authorName = await displayNameOf(c.authorUid, c.authorName);
   await Promise.all(
     valid.map((uid) => {
       const to = resolved.get(uid)!;
@@ -73,7 +74,7 @@ async function mentionMails(recipeId: string, commentId: string, c: Comment): Pr
       const text = tr && tr !== c.text ? `${c.text}\n\n(${tr})` : c.text;
       return sendMail(
         to,
-        { kind: 'mention', authorName: c.authorName || '?', recipeTitle: recipeTitle(recipe, to.lang), commentText: text.slice(0, 2000), link, photoCid: attachments.length ? 'photo1' : undefined },
+        { kind: 'mention', authorName, recipeTitle: recipeTitle(recipe, to.lang), commentText: text.slice(0, 2000), link, photoCid: attachments.length ? 'photo1' : undefined },
         attachments,
       );
     }),
@@ -123,7 +124,7 @@ export const onCommentDeleted = onDocumentDeleted('recipes/{recipeId}/comments/{
     await db.runTransaction(async (tx) => {
       const r = await tx.get(rRef);
       if (!r.exists) return; // recipe purged
-      const upd: Record<string, unknown> = { commentCount: FieldValue.increment(-1) };
+      const upd: Record<string, unknown> = { commentCount: FieldValue.increment(-1), updatedBy: 'system' };
       if (hasPhoto(c)) upd.cookedCount = FieldValue.increment(-1);
       const main = r.get('mainImage');
       if (typeof main === 'string' && main.startsWith(prefix)) upd.mainImage = null;

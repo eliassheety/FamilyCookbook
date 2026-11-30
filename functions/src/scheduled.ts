@@ -1,7 +1,7 @@
-// Weekly JSON backup + daily trash purge.
+// Weekly JSON backup, daily trash purge, stuck-draft sweep.
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { logger } from 'firebase-functions';
-import { db, bucket, Timestamp } from './lib/firebase';
+import { db, bucket, FieldValue, Timestamp } from './lib/firebase';
 import { dateStamp } from './lib/util';
 import type { DocumentReference, CollectionReference } from 'firebase-admin/firestore';
 
@@ -51,7 +51,7 @@ export const weeklyBackup = onSchedule(
     const dump: Record<string, unknown> = { exportedAt: new Date().toISOString(), collections: {} };
     const cols = dump.collections as Record<string, DumpDoc[]>;
     for (const c of await db.listCollections()) {
-      if (c.id === 'importRateLimits') continue;
+      if (c.id === 'importRateLimits' || c.id === 'aiUsage') continue;
       cols[c.id] = await dumpCollection(c);
     }
     const name = `backups/${dateStamp(new Date())}.json`;
@@ -88,6 +88,34 @@ export const purgeTrash = onSchedule(
       if (typeof owner === 'string' && owner) await bucket().deleteFiles({ prefix: `uploads/${owner}/${d.id}/` }).catch(() => undefined);
       await d.ref.delete();
     }
-    logger.info('Trash purged', { recipes: recipes.size, drafts: drafts.size });
+    // Old per-user AI usage counters.
+    const usage = await db.collection('aiUsage').where('updatedAt', '<', Timestamp.fromMillis(Date.now() - 7 * DAY)).limit(500).get();
+    await Promise.all(usage.docs.map((u) => u.ref.delete()));
+    logger.info('Trash purged', { recipes: recipes.size, drafts: drafts.size, aiUsage: usage.size });
+  },
+);
+
+export const STUCK_DRAFT_MS = 10 * 60 * 1000;
+export const STUCK_DRAFT_MESSAGE = 'Processing was interrupted — please try again, or enter the recipe manually.';
+
+/** Drafts still 'processing' after 10 min (function crashed / timed out) → 'failed', so the user can retry. */
+export const sweepStuckDrafts = onSchedule(
+  { schedule: 'every 15 minutes', timeZone: 'Europe/Vienna', memory: '256MiB', timeoutSeconds: 120 },
+  async () => {
+    const cutoff = Timestamp.fromMillis(Date.now() - STUCK_DRAFT_MS);
+    const stuck = await db.collection('drafts').where('status', '==', 'processing').where('updatedAt', '<', cutoff).limit(200).get();
+    let n = 0;
+    for (const d of stuck.docs) {
+      await db
+        .runTransaction(async (tx) => {
+          const cur = await tx.get(d.ref);
+          const upd = cur.get('updatedAt') as Timestamp | undefined;
+          if (!cur.exists || cur.get('status') !== 'processing' || (upd && upd.toMillis() >= cutoff.toMillis())) return;
+          tx.update(d.ref, { status: 'failed', error: STUCK_DRAFT_MESSAGE, updatedAt: FieldValue.serverTimestamp() });
+          n++;
+        })
+        .catch((e) => logger.warn('Stuck draft sweep failed', { draftId: d.id, error: String(e) }));
+    }
+    if (n) logger.info('Stuck drafts marked failed', { count: n });
   },
 );

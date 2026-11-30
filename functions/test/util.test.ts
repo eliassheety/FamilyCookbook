@@ -50,7 +50,15 @@ describe('urls', () => {
   it('blocks private hosts', () => {
     for (const h of ['localhost', '127.0.0.1', '10.1.2.3', '192.168.0.1', '172.20.0.1', '169.254.169.254', 'metadata.google.internal', '::1', 'fd00::1', '::ffff:10.0.0.1', 'intranet'])
       expect(isPrivateHost(h), h).toBe(true);
-    for (const h of ['chefkoch.de', '8.8.8.8', '172.32.0.1', '2a00:1450::1']) expect(isPrivateHost(h), h).toBe(false);
+    for (const h of ['chefkoch.de', '8.8.8.8', '172.32.0.1', '2a00:1450::1', 'chefkoch.de.', '64:ff9b::808:808', '::ffff:808:808']) expect(isPrivateHost(h), h).toBe(false);
+  });
+  it('normalizes IPv6 / trailing dots before the private check', () => {
+    for (const h of [
+      'localhost.', 'metadata.google.internal.', '[::1]', '0:0:0:0:0:0:0:1', '::', '::ffff:7f00:1', '::ffff:a9fe:a9fe', '[::ffff:127.0.0.1]',
+      '::127.0.0.1', '64:ff9b::7f00:1', '64:ff9b::10.0.0.1', '64:ff9b:1::1', 'FE80::1%eth0', 'fec0::1', 'ff02::1', '2002:7f00:1::', '2001:db8::1', '::ffff:0:a00:1',
+      '127.1', '0x7f.0.0.1', '2130706433', '192.0.0.8', '198.18.0.1',
+    ])
+      expect(isPrivateHost(h), h).toBe(true);
   });
 });
 

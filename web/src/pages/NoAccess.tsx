@@ -17,7 +17,8 @@ export default function NoAccess() {
 
   useEffect(() => {
     if (!user) return;
-    getDocs(query(collection(db, 'accessRequests'), where('requesterUid', '==', user.uid), where('status', '==', 'open')))
+    // type == 'self' lets the rules prove the query only returns the caller's own requests.
+    getDocs(query(collection(db, 'accessRequests'), where('type', '==', 'self'), where('requesterUid', '==', user.uid), where('status', '==', 'open')))
       .then((s) => setState(s.empty ? 'none' : 'pending'))
       .catch(() => setState('none'));
   }, [user]);

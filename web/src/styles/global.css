@@ -2084,6 +2084,18 @@ figure.cooked {
 .suggestion header p {
   margin-block: 6px 0;
 }
+.suggestion.is-highlighted {
+  outline: 2px solid var(--cobalt-deep);
+  outline-offset: 2px;
+  scroll-margin-top: 16px;
+}
+.recipe-suggestions {
+  margin-block: 12px;
+}
+.recipe-suggestions h2 .btn-link {
+  font: inherit;
+  padding: 0;
+}
 .diff {
   display: grid;
   grid-template-columns: 1fr;

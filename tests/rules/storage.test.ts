@@ -64,9 +64,15 @@ describe('storage', () => {
     await assertFails(deleteObject(ref(bob(), 'comments/r1/c1/0.jpg')));
     await assertSucceeds(deleteObject(ref(alice(), 'comments/r1/c1/0.jpg')));
   });
-  it('originals: members add, cannot overwrite others', async () => {
-    await assertSucceeds(uploadBytes(ref(bob(), 'recipes/r1/original/0.jpg'), JPEG, img));
-    await assertFails(uploadBytes(ref(bob(), 'recipes/r1/original/0.jpg'), JPEG, img));
-    await assertSucceeds(uploadBytes(ref(alice(), 'recipes/r1/original/0.jpg'), JPEG, img));
+  it('originals: written by functions only; members read, author deletes', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), 'recipes/r1/original/0.jpg'), JPEG, img);
+    });
+    await assertFails(uploadBytes(ref(bob(), 'recipes/r1/original/1.jpg'), JPEG, img));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r1/original/1.jpg'), JPEG, img));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r1/original/0.jpg'), JPEG, img));
+    await assertSucceeds(getBytes(ref(bob(), 'recipes/r1/original/0.jpg')));
+    await assertFails(deleteObject(ref(bob(), 'recipes/r1/original/0.jpg')));
+    await assertSucceeds(deleteObject(ref(alice(), 'recipes/r1/original/0.jpg')));
   });
 });

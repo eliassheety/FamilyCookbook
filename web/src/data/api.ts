@@ -1,9 +1,9 @@
 import {
-  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc,
+  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc,
 } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
-import type { Draft, ImportInput, Recipe, Suggestion } from '@shared/types';
-import { db, storage } from '../firebase';
+import type { Draft, ImportInput, Lang, Recipe, Suggestion } from '@shared/types';
+import { AI_CALL_TIMEOUT, call, db, storage } from '../firebase';
 import { compressImage } from '../lib/image';
 import { DISPLAY_JPEG_QUALITY, DISPLAY_MAX_EDGE, IMPORT_JPEG_QUALITY, IMPORT_MAX_EDGE } from '../config';
 
@@ -71,6 +71,22 @@ export async function createRecipe(opts: { id?: string; data: EditableRecipe; ui
   return r.id;
 }
 
+/**
+ * Manual recipes (no draft → no AI pipeline): translate the original after saving and fill in
+ * text.de/en/ar that are still empty (never overwrites a translation the user wrote).
+ */
+export async function autoTranslateRecipe(id: string, data: EditableRecipe): Promise<void> {
+  const targets = (['de', 'en', 'ar'] as Lang[]).filter((l) => l !== data.originalLanguage);
+  const isEmpty = (t: Recipe['text'][Lang] | undefined) => !t?.title?.trim();
+  if (!targets.some((l) => isEmpty(data.text[l]))) return;
+  const res = await call('translateRecipe', { text: data.text.original, from: data.originalLanguage }, { timeout: AI_CALL_TIMEOUT });
+  const cur = (await getDoc(doc(db, 'recipes', id))).data() as Recipe | undefined;
+  if (!cur || cur.deletedAt) return;
+  const upd: Record<string, unknown> = {};
+  for (const l of targets) if (isEmpty(cur.text?.[l]) && res[l]?.title) upd[`text.${l}`] = res[l];
+  if (Object.keys(upd).length) await updateDoc(doc(db, 'recipes', id), { ...upd, updatedAt: serverTimestamp() });
+}
+
 export async function updateRecipe(id: string, data: Partial<EditableRecipe> & { mainImage?: string | null }) {
   // version is bumped by onRecipeUpdated (rules forbid clients changing it)
   await updateDoc(doc(db, 'recipes', id), { ...data, updatedAt: serverTimestamp() });
@@ -131,5 +147,7 @@ export function slugify(s: string): string {
     .replace(/ß/g, 'ss')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  return base || `label-${Date.now().toString(36)}`;
+  // Label ids must match ^[a-z0-9][a-z0-9-]{0,47}$ (firestore.rules) → cap at 48 chars.
+  const capped = base.slice(0, 48).replace(/-+$/, '');
+  return capped || `label-${Date.now().toString(36)}`;
 }

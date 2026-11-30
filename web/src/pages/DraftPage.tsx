@@ -3,10 +3,13 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { doc, onSnapshot } from 'firebase/firestore';
 import type { Lang } from '@shared/types';
-import { db, call } from '../firebase';
+import { db, call, AI_CALL_TIMEOUT } from '../firebase';
 import { useMemberSession } from '../data/session';
 import { createRecipe, setDraftStatus, type EditableRecipe } from '../data/api';
-import type { DraftDoc } from '../data/types';
+
+/** A draft still 'processing' after this long gets a "Try again" (the server sweep fails it after 10 min). */
+const STUCK_AFTER_MS = 5 * 60 * 1000;
+import { tsToDate, type DraftDoc } from '../data/types';
 import { emptyText } from '../lib/recipeText';
 import { PageHeader } from '../components/Layout';
 import { RecipeEditor } from '../components/RecipeEditor';
@@ -44,6 +47,13 @@ export default function DraftPage() {
   const [error, setError] = useState<string | null>(null);
   const [manual, setManual] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const processing = draft?.status === 'processing';
+  useEffect(() => {
+    if (!processing) return;
+    const h = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(h);
+  }, [processing]);
 
   useEffect(
     () =>
@@ -61,10 +71,33 @@ export default function DraftPage() {
 
   async function discard() {
     if (!confirm(t('drafts.discardConfirm'))) return;
-    await setDraftStatus(id, 'discarded');
-    toast(t('draft.discarded'));
-    nav('/drafts', { replace: true });
+    try {
+      await setDraftStatus(id, 'discarded');
+      toast(t('draft.discarded'));
+      nav('/drafts', { replace: true });
+    } catch (e) {
+      toast(t('common.error', { message: errorMessage(e) }), 'error');
+    }
   }
+
+  async function retry() {
+    setRetrying(true);
+    try {
+      await call('reprocessDraft', { draftId: id }, { timeout: AI_CALL_TIMEOUT });
+    } catch (e) {
+      toast(t('common.error', { message: errorMessage(e) }), 'error');
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  const retryBtn = (
+    <button className="btn btn-primary" disabled={retrying} onClick={retry}>
+      <Icon name="refresh" /> {t('draft.reprocess')}
+    </button>
+  );
+  const since = tsToDate(draft.updatedAt ?? draft.createdAt)?.getTime();
+  const stuck = draft.status === 'processing' && since != null && now - since > STUCK_AFTER_MS && !retrying;
 
   const discardBtn = (
     <button className="icon-btn" onClick={discard} aria-label={t('drafts.discard')} title={t('drafts.discard')}>
@@ -100,10 +133,13 @@ export default function DraftPage() {
             <img src="/icons/icon.svg" alt="" width={120} height={120} />
           </div>
           <h2>{t('draft.processingTitle')}</h2>
-          <p>{t('draft.processingBody')}</p>
-          <Link to="/" className="btn btn-soft">
-            {t('common.toHome')}
-          </Link>
+          <p>{stuck ? t('draft.stuck') : t('draft.processingBody')}</p>
+          <div className="btn-row">
+            {stuck && retryBtn}
+            <Link to="/" className="btn btn-soft">
+              {t('common.toHome')}
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -119,22 +155,7 @@ export default function DraftPage() {
           body={draft.error ? `${t('draft.failedBody')} (${draft.error})` : t('draft.failedBody')}
           action={
             <div className="btn-row">
-              <button
-                className="btn btn-primary"
-                disabled={retrying}
-                onClick={async () => {
-                  setRetrying(true);
-                  try {
-                    await call('reprocessDraft', { draftId: id });
-                  } catch (e) {
-                    toast(t('common.error', { message: errorMessage(e) }), 'error');
-                  } finally {
-                    setRetrying(false);
-                  }
-                }}
-              >
-                <Icon name="refresh" /> {t('draft.reprocess')}
-              </button>
+              {retryBtn}
               <button className="btn btn-soft" onClick={() => setManual(true)}>
                 <Icon name="pen" /> {t('draft.editManually')}
               </button>

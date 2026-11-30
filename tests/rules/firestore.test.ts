@@ -233,7 +233,7 @@ describe('labels & suggestions', () => {
     await assertSucceeds(updateDoc(doc(as('admin'), 'labels/sweets'), { names: { de: 'Süßspeisen', en: 'Sweets', ar: 'حلويات' } }));
   });
   it('suggestions: create open as self; no updates', async () => {
-    const s = { recipeId: 'r1', suggestedBy: 'bob', suggestedByName: 'Bob', proposed: { servings: 8 }, baseVersion: 1, status: 'open', createdAt: serverTimestamp() };
+    const s = { recipeId: 'r1', suggestedBy: 'bob', suggestedByName: 'Bob', proposed: { text: { original: { title: 'Strudel', ingredients: [], steps: ['x'] } }, source: { type: 'manual' }, servings: 8, labels: [] }, baseVersion: 1, status: 'open', createdAt: serverTimestamp() };
     await assertSucceeds(setDoc(doc(as('bob'), 'suggestions/s1'), s));
     await assertFails(setDoc(doc(as('bob'), 'suggestions/s2'), { ...s, status: 'accepted' }));
     await assertFails(setDoc(doc(as('bob'), 'suggestions/s3'), { ...s, suggestedBy: 'alice' }));

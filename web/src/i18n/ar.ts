@@ -46,6 +46,7 @@ export default defineLocale({
     reprocess: 'جرّب مرة تانية', editManually: 'عبّيها بنفسك', notRecipe: 'هيدا ما بيشبه وصفة. شوف النص أو جرّب بصورة شاشة.',
     duplicates: 'يمكن موجودة من قبل بالكتاب:', dupSameUrl: 'نفس الرابط', dupSimilar: 'عنوان مشابه', discarded: 'انحذفت المسودة',
     gone: 'هالمسودة انحفظت أو انحذفت.',
+    stuck: 'هالشي عم ياخد وقت أطول من العادة. فيك تبلّش من جديد.',
   },
   drafts: {
     title: 'المسودات', empty: 'ما في مسودات', emptyBody: 'الوصفات يلي بتشاركها من تطبيقات تانية بتستنى هون لحتى تحفظها.',
@@ -69,6 +70,7 @@ export default defineLocale({
     keep: 'خلّيها متل ما هي', sourcePhotos: 'الصور الأصلية', sourceText: 'النص الأصلي', showSource: 'اعرض الأصل', hideSource: 'خبّي الأصل',
     saveRecipe: 'احفظ الوصفة', saveChanges: 'احفظ التعديلات', suggest: 'اقترح تعديل', suggestMessage: 'رسالة لـ {{name}} (اختياري)',
     saved: 'انحفظت', suggested: 'انبعت تعديلك لـ {{name}} ليوافق عليه.', titleRequired: 'الوصفة بدها عنوان.',
+    translateFailed: 'الترجمة التلقائية ما زبطت – فيك تضيفها بعدين من «تعديل».',
     leaveConfirm: 'بدّك تلغي التعديلات؟', warnings: 'انتباه',
   },
   recipe: {
@@ -83,6 +85,7 @@ export default defineLocale({
     history: 'سجل النسخ', historyEmpty: 'ما في نسخ أقدم.', versionBy: 'النسخة {{v}} · {{name}}', restoreConfirm: 'بدّك ترجّع هالنسخة؟', restored: 'رجعت النسخة',
     notFound: 'هالوصفة مش موجودة أو انحذفت.', inTrash: 'هالوصفة بسلة المهملات.', more: 'المزيد', time: 'الوقت', checkHint: 'كبوس عمكوّن لتشطبه.',
     openSource: 'افتح المصدر', step: 'الخطوة {{n}}', original: 'الأصل ({{lang}})', translatedFrom: 'ترجمة · الأصل: {{lang}}',
+    suggestions: 'اقتراحات التعديل',
   },
   comments: {
     title: 'التعليقات', empty: 'لسّا ما في تعليقات. طبختها؟ خبّر العيلة!', placeholder: 'اكتب تعليق… استعمل @ لتذكر حدا',
@@ -122,6 +125,7 @@ export default defineLocale({
     approveLabel: 'اعتمد', rejectLabel: 'ارفض', backfilled: 'انزاد على {{count}} وصفة', trash: 'سلة المهملات', trashEmpty: 'سلة المهملات فاضية.',
     deletedOn: 'انحذفت {{date}}', purgeHint: 'الوصفات بتنحذف نهائياً بعد ٣٠ يوم.', notAdmin: 'بس المسؤولين بيشوفوا هالصفحة.', done: 'تم',
     suggestedBy: '{{name}} عم يقترح', forRecipe: 'لـ «{{title}}»',
+    stale: 'الوصفة تغيّرت بعد هالاقتراح (v{{from}} ← v{{to}}). قارن مع النسخة الحالية قبل ما توافق.', applyAnyway: 'وافق على كل حال', incomplete: 'هالاقتراح ناقص.',
   },
   units: { g: 'غ', kg: 'كغ', ml: 'مل', l: 'ل', tsp: 'م.ص', tbsp: 'م.ك', pc: 'حبة', pinch: 'رشّة', cup: 'كاسة' },
 });

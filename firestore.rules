@@ -111,7 +111,13 @@ service cloud.firestore {
         && !('version' in incoming())
         && (!('deletedAt' in incoming()) || incoming().deletedAt == null)
         && (!('deletedBy' in incoming()) || incoming().deletedBy == null)
-        && (!('updatedBy' in incoming()) || incoming().updatedBy == uid());
+        && (!('updatedBy' in incoming()) || incoming().updatedBy == uid())
+        // Imported recipes reuse their draft's id; only the draft owner may claim it.
+        && (!('draftId' in incoming()) || (
+              incoming().draftId is string
+              && recipeId == incoming().draftId
+              && exists(/databases/$(database)/documents/drafts/$(incoming().draftId))
+              && get(/databases/$(database)/documents/drafts/$(incoming().draftId)).data.ownerUid == uid()));
 
       // Author or admin; everyone else proposes a suggestion. Counters/version only by functions.
       allow update: if isMember() && isRecipeAuthorOrAdmin()
@@ -159,6 +165,28 @@ service cloud.firestore {
     }
 
     // ───────────── suggestions ─────────────
+    function validRecipeText(t) {
+      return t is map
+        && t.title is string && t.title.size() > 0 && t.title.size() <= 300
+        && optList(t, 'ingredients', 200) && optList(t, 'steps', 200)
+        && optString(t, 'description', 10000) && optString(t, 'notes', 10000);
+    }
+    function validProposed(p) {
+      return p is map
+        && p.keys().hasOnly(['text', 'servings', 'prepMinutes', 'cookMinutes', 'totalMinutes', 'labels', 'source'])
+        && p.keys().hasAll(['text', 'source'])
+        && p.text is map && p.text.keys().hasOnly(['original', 'de', 'en', 'ar'])
+        && validRecipeText(p.text.original)
+        && (!('de' in p.text) || p.text.de is map)
+        && (!('en' in p.text) || p.text.en is map)
+        && (!('ar' in p.text) || p.text.ar is map)
+        && p.source is map && p.source.keys().hasOnly(['type', 'url', 'name', 'author'])
+        && p.source.type in ['url', 'photo', 'text', 'manual']
+        && optString(p.source, 'url', 2048) && optString(p.source, 'name', 200) && optString(p.source, 'author', 200)
+        && optNumOrNull(p, 'servings') && optNumOrNull(p, 'prepMinutes')
+        && optNumOrNull(p, 'cookMinutes') && optNumOrNull(p, 'totalMinutes')
+        && optList(p, 'labels', 50);
+    }
     match /suggestions/{suggestionId} {
       allow read: if isMember();
       allow create: if isMember()
@@ -168,8 +196,7 @@ service cloud.firestore {
         && incoming().status == 'open'
         && incoming().recipeId is string
         && exists(/databases/$(database)/documents/recipes/$(incoming().recipeId))
-        && incoming().proposed is map
-        && incoming().proposed.keys().hasOnly(['text', 'servings', 'prepMinutes', 'cookMinutes', 'totalMinutes', 'labels', 'source'])
+        && validProposed(incoming().proposed)
         && incoming().baseVersion is int
         && incoming().suggestedByName is string && incoming().suggestedByName.size() <= 100
         && optString(incoming(), 'message', 2000)
@@ -268,6 +295,11 @@ service cloud.firestore {
         && optString(incoming(), 'name', 100) && optString(incoming(), 'note', 1000)
         && incoming().createdAt == request.time;
       allow update, delete: if false;
+    }
+
+    // AI usage counters (per user per day) — functions only.
+    match /aiUsage/{id} {
+      allow read, write: if false;
     }
 
     // importTokens, importRateLimits, mail, backups: no client access (default deny).

@@ -87,9 +87,12 @@ export async function initFirebase(): Promise<void> {
   }
 }
 
+/** Long-running AI callables (reprocessDraft, translateRecipe) run up to ~300 s server-side. */
+export const AI_CALL_TIMEOUT = 300_000;
+
 /** Typed callable wrapper based on the shared contract. */
-export async function call<K extends keyof Callables>(name: K, req: Callables[K]['req']): Promise<Callables[K]['res']> {
-  const fn = httpsCallable<Callables[K]['req'], Callables[K]['res']>(functions, name);
+export async function call<K extends keyof Callables>(name: K, req: Callables[K]['req'], opts?: { timeout?: number }): Promise<Callables[K]['res']> {
+  const fn = httpsCallable<Callables[K]['req'], Callables[K]['res']>(functions, name, opts);
   const res = await fn(req);
   return res.data;
 }

@@ -4,11 +4,14 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { MAIL_SECRETS, appUrl } from './lib/config';
 import { db, FieldValue } from './lib/firebase';
 import { requireMember, reqBool, reqDocId } from './lib/auth';
-import { adminRecipients, dedupeRecipients, memberRecipientByUid } from './lib/people';
+import { adminRecipients, dedupeRecipients, displayNameOf, memberRecipientByUid } from './lib/people';
 import { applyLabelChange } from './lib/util';
+import { sanitizeProposed } from './lib/proposed';
 import { sendMail, sendMany } from './email/mailer';
 import { recipeTitle } from './comments';
 import type { Recipe, Suggestion } from '@shared/types';
+
+export const STALE_SUGGESTION_MESSAGE = 'The recipe was changed after this suggestion was made — review the current version and apply anyway (force) if it still fits.';
 
 export const onSuggestionCreated = onDocumentCreated({ document: 'suggestions/{id}', secrets: MAIL_SECRETS }, async (event) => {
   const s = event.data?.data() as Suggestion | undefined;
@@ -17,18 +20,18 @@ export const onSuggestionCreated = onDocumentCreated({ document: 'suggestions/{i
   if (!recipe) return;
   const to = dedupeRecipients([await memberRecipientByUid(recipe.addedBy), ...(await adminRecipients())], s.suggestedBy);
   const link = `${appUrl()}/r/${s.recipeId}?suggestion=${event.params.id}`;
+  const suggestedByName = await displayNameOf(s.suggestedBy, s.suggestedByName);
   await sendMany(to, (r) => ({
-    kind: 'suggestionNew', suggestedByName: s.suggestedByName || '?', recipeTitle: recipeTitle(recipe, r.lang), message: s.message?.slice(0, 1000), link,
+    kind: 'suggestionNew', suggestedByName, recipeTitle: recipeTitle(recipe, r.lang), message: s.message?.slice(0, 1000), link,
   }));
 });
 
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 100000 ? v : null);
-
 export const decideSuggestion = onCall({ secrets: MAIL_SECRETS }, async (req) => {
   const caller = await requireMember(req);
-  const d = (req.data ?? {}) as { suggestionId?: unknown; accept?: unknown };
+  const d = (req.data ?? {}) as { suggestionId?: unknown; accept?: unknown; force?: unknown };
   const suggestionId = reqDocId(d.suggestionId, 'suggestionId');
   const accept = reqBool(d.accept, 'accept');
+  const force = d.force === true;
   const sRef = db.doc(`suggestions/${suggestionId}`);
 
   const { s, recipe } = await db.runTransaction(async (tx) => {
@@ -43,12 +46,16 @@ export const decideSuggestion = onCall({ secrets: MAIL_SECRETS }, async (req) =>
     if (recipe.addedBy !== caller.uid && caller.member.role !== 'admin') throw new HttpsError('permission-denied', 'Only author or admin');
 
     if (accept) {
-      const p = (s.proposed ?? {}) as Partial<Suggestion['proposed']>;
+      if (!force && (recipe.version ?? 1) !== s.baseVersion) {
+        throw new HttpsError('failed-precondition', STALE_SUGGESTION_MESSAGE, { reason: 'stale', baseVersion: s.baseVersion, version: recipe.version ?? 1 });
+      }
+      const p = sanitizeProposed(s.proposed);
+      // Keeps the decider's uid: onRecipeUpdated attributes the version to them.
       const upd: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp(), updatedBy: caller.uid };
-      if (p.text && typeof p.text === 'object' && p.text.original) upd.text = p.text;
-      for (const k of ['servings', 'prepMinutes', 'cookMinutes', 'totalMinutes'] as const) if (k in p) upd[k] = num(p[k]);
-      if (p.source && typeof p.source === 'object') upd.source = p.source;
-      if (Array.isArray(p.labels)) Object.assign(upd, applyLabelChange(recipe, p.labels));
+      if (p.text) upd.text = p.text;
+      for (const k of ['servings', 'prepMinutes', 'cookMinutes', 'totalMinutes'] as const) if (k in p) upd[k] = p[k];
+      if (p.source) upd.source = p.source;
+      if (p.labels) Object.assign(upd, applyLabelChange(recipe, p.labels));
       tx.update(rRef, upd);
     }
     tx.update(sRef, { status: accept ? 'accepted' : 'rejected', decidedBy: caller.uid, decidedAt: FieldValue.serverTimestamp() });

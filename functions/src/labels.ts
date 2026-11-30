@@ -60,7 +60,7 @@ export const decideLabel = onCall(
         const ids = await assignLabels({ text: r.get('text') as Recipe['text'], source: r.get('source') as Recipe['source'] }, [label]);
         if (ids.includes(labelId)) {
           backfilled++;
-          writer.update(r.ref, { labels: FieldValue.arrayUnion(labelId) });
+          writer.update(r.ref, { labels: FieldValue.arrayUnion(labelId), updatedBy: 'system' });
         }
       } catch (e) {
         logger.warn('assignLabels failed', { recipeId: r.id, error: String(e) });

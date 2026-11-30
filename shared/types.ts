@@ -270,7 +270,7 @@ export interface Callables {
   createImportToken: { req: { label: string }; res: { token: string; tokenId: string } };
   revokeImportToken: { req: { tokenId: string }; res: { ok: boolean } };
   /** Recipe author or admin. */
-  decideSuggestion: { req: { suggestionId: string; accept: boolean }; res: { ok: boolean } };
+  decideSuggestion: { req: { suggestionId: string; accept: boolean; /** Apply even if the recipe changed since the suggestion (version mismatch). */ force?: boolean }; res: { ok: boolean } };
   /** Admin. Approve/reject an AI-proposed label; approve triggers backfill. */
   decideLabel: { req: { labelId: string; approve: boolean }; res: { ok: boolean; backfilled?: number } };
   /** Member. Re-run AI on an existing draft (e.g. after adding photos). */

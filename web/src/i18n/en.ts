@@ -42,6 +42,7 @@ const en = {
     reprocess: 'Try again', editManually: 'Fill in by hand', notRecipe: 'This doesn’t look like a recipe. Check the text or try a screenshot instead.',
     duplicates: 'Might already be in the cookbook:', dupSameUrl: 'same link', dupSimilar: 'similar title', discarded: 'Draft discarded',
     gone: 'This draft has been saved or discarded.',
+    stuck: 'This is taking unusually long. You can start it again.',
   },
   drafts: {
     title: 'Drafts', empty: 'No drafts waiting', emptyBody: 'Recipes you share from other apps land here until you save them.',
@@ -64,6 +65,7 @@ const en = {
     keep: 'Keep as is', sourcePhotos: 'Source photos', sourceText: 'Source text', showSource: 'Show source', hideSource: 'Hide source',
     saveRecipe: 'Save recipe', saveChanges: 'Save changes', suggest: 'Suggest change', suggestMessage: 'Message to {{name}} (optional)',
     saved: 'Saved', suggested: 'Your change was sent to {{name}} for approval.', titleRequired: 'The recipe needs a title.',
+    translateFailed: 'Automatic translation failed – you can add translations later via Edit.',
     leaveConfirm: 'Discard your changes?', warnings: 'Heads-up',
   },
   recipe: {
@@ -77,6 +79,7 @@ const en = {
     history: 'Version history', historyEmpty: 'No earlier versions.', versionBy: 'Version {{v}} · {{name}}', restoreConfirm: 'Restore this version?', restored: 'Version restored',
     notFound: 'This recipe doesn’t exist or was deleted.', inTrash: 'This recipe is in the trash.', more: 'More', time: 'Time', checkHint: 'Tap an ingredient to tick it off.',
     openSource: 'Open source', step: 'Step {{n}}', original: 'Original ({{lang}})', translatedFrom: 'Translation · original: {{lang}}',
+    suggestions: 'Suggested changes',
   },
   comments: {
     title: 'Comments', empty: 'No comments yet. Cooked it? Tell the family!', placeholder: 'Write a comment… use @ to tag someone',
@@ -115,6 +118,7 @@ const en = {
     approveLabel: 'Approve', rejectLabel: 'Reject', backfilled: 'Added to {{count}} recipes', trash: 'Trash', trashEmpty: 'Trash is empty.',
     deletedOn: 'Deleted {{date}}', purgeHint: 'Recipes are removed for good after 30 days.', notAdmin: 'Only admins can see this page.', done: 'Done',
     suggestedBy: '{{name}} suggests', forRecipe: 'for “{{title}}”',
+    stale: 'The recipe changed after this suggestion was made (v{{from}} → v{{to}}). Compare with the current version before applying.', applyAnyway: 'Apply anyway', incomplete: 'This suggestion is incomplete.',
   },
   units: { g: 'g', kg: 'kg', ml: 'ml', l: 'l', tsp: 'tsp', tbsp: 'tbsp', pc: 'pc', pinch: 'pinch', cup: 'cup' },
 };

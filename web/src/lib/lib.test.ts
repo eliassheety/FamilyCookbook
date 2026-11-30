@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { normalizeForSearch, recipeHaystack, matchesQuery, tokenize } from './search';
+import { scaleAmount, formatAmount, servingsFactor } from './scale';
+import { filterRecipes, type RecipeWithId } from './filter';
+import { extractMentions, findMentionQuery, insertMention, splitMentions } from './mentions';
+import { getTextField, setTextField, replaceInField } from './fieldPath';
+import { diffLines } from './diff';
+import type { RecipeText } from '@shared/types';
+
+describe('search normalization', () => {
+  it('folds German diacritics and ß', () => {
+    expect(normalizeForSearch('Grießnockerl Käse')).toBe('griessnockerl kase');
+  });
+  it('strips Arabic tashkeel and tatweel', () => {
+    expect(normalizeForSearch('كِبّـــة')).toBe('كبه');
+  });
+  it('unifies alef, yeh and teh marbuta variants', () => {
+    expect(normalizeForSearch('أرز')).toBe(normalizeForSearch('ارز'));
+    expect(normalizeForSearch('حلوى')).toBe('حلوي');
+    expect(normalizeForSearch('تبولة')).toBe(normalizeForSearch('تبوله'));
+  });
+  it('matches across translations', () => {
+    const r = {
+      text: {
+        original: { title: 'تبولة', ingredients: [{ amount: 1, unit: null, name: 'بقدونس' }], steps: [] },
+        de: { title: 'Taboulé', ingredients: [{ amount: 1, unit: null, name: 'Petersilie' }], steps: [] },
+      },
+    };
+    const h = recipeHaystack(r);
+    expect(matchesQuery(h, tokenize('tabou'))).toBe(true);
+    expect(matchesQuery(h, tokenize('PETERSILIE'))).toBe(true);
+    expect(matchesQuery(h, tokenize('تبولِه'))).toBe(true);
+    expect(matchesQuery(h, tokenize('Knödel'))).toBe(false);
+  });
+});
+
+describe('servings scaling', () => {
+  it('computes factor safely', () => {
+    expect(servingsFactor(4, 8)).toBe(2);
+    expect(servingsFactor(null, 8)).toBe(1);
+  });
+  it('rounds to sensible kitchen amounts', () => {
+    expect(scaleAmount(250, 1.5)).toBe(375);
+    expect(scaleAmount(333, 1)).toBe(335);
+    expect(scaleAmount(12.4, 1)).toBe(12);
+    expect(scaleAmount(1, 0.5)).toBe(0.5);
+    expect(scaleAmount(3, 0.5)).toBe(1.5);
+    expect(scaleAmount(null, 2)).toBeNull();
+  });
+  it('formats fractions for spoons but not grams', () => {
+    expect(formatAmount(0.5, 'tsp', 'de')).toBe('½');
+    expect(formatAmount(1.75, 'cup', 'en')).toBe('1¾');
+    expect(formatAmount(0.5, 'kg', 'de')).toBe('0,5');
+  });
+});
+
+describe('label filtering', () => {
+  const base = {
+    originalLanguage: 'de', removedLabels: [], manualLabels: [], source: { type: 'manual' }, addedBy: 'u1', addedByName: 'A',
+    originalImages: [], flags: [], cookedCount: 0, commentCount: 0, createdAt: new Date(), updatedAt: new Date(), version: 1,
+  } as const;
+  const mk = (id: string, labels: string[], extra: Partial<RecipeWithId> = {}): RecipeWithId =>
+    ({ ...base, id, labels, text: { original: { title: id, ingredients: [], steps: [] } }, ...extra }) as RecipeWithId;
+  const all = [
+    mk('Sachertorte', ['sweets', 'austrian']),
+    mk('Apfelstrudel', ['sweets', 'austrian', 'airfryer']),
+    mk('Maamoul', ['sweets', 'lebanese'], { addedBy: 'u2' }),
+    mk('Gelöscht', ['sweets'], { deletedAt: new Date() }),
+  ];
+  it('combines labels with AND', () => {
+    expect(filterRecipes(all, { query: '', labels: ['sweets', 'austrian', 'airfryer'] }).map((r) => r.id)).toEqual(['Apfelstrudel']);
+  });
+  it('hides deleted and filters by author and favorites', () => {
+    expect(filterRecipes(all, { query: '', labels: ['sweets'] })).toHaveLength(3);
+    expect(filterRecipes(all, { query: '', labels: [], author: 'u2' }).map((r) => r.id)).toEqual(['Maamoul']);
+    expect(filterRecipes(all, { query: '', labels: [], favoritesOnly: true, favoriteIds: new Set(['Sachertorte']) })).toHaveLength(1);
+  });
+  it('combines search and labels', () => {
+    expect(filterRecipes(all, { query: 'strudel', labels: ['austrian'] })).toHaveLength(1);
+  });
+});
+
+describe('mentions', () => {
+  const people = [
+    { uid: 'a', name: 'Oma' },
+    { uid: 'b', name: 'Oma Hilde' },
+    { uid: 'c', name: 'سارة' },
+  ];
+  it('detects an @query at the caret', () => {
+    expect(findMentionQuery('Hallo @Om', 9)).toEqual({ start: 6, query: 'Om' });
+    expect(findMentionQuery('mail a@b.de', 11)).toBeNull();
+  });
+  it('inserts a mention', () => {
+    expect(insertMention('Hi @Om!', 3, 6, 'Oma Hilde')).toEqual({ text: 'Hi @Oma Hilde !', caret: 14 });
+  });
+  it('extracts uids, preferring the longest name', () => {
+    expect(extractMentions('Danke @Oma Hilde!', people)).toEqual(['b']);
+    expect(extractMentions('@Oma und @سارة', people).sort()).toEqual(['a', 'c']);
+    expect(extractMentions('@Omama', people)).toEqual([]);
+  });
+  it('splits text for rendering', () => {
+    expect(splitMentions('hi @Oma!', ['Oma'])).toEqual([
+      { text: 'hi ', mention: false },
+      { text: '@Oma', mention: true },
+      { text: '!', mention: false },
+    ]);
+  });
+});
+
+describe('field paths', () => {
+  const t: RecipeText = { title: 'Kibbe', ingredients: [{ amount: 1, unit: 'kase', name: 'burghul' }], steps: ['a', 'b'] };
+  it('reads and writes nested fields immutably', () => {
+    expect(getTextField(t, 'ingredients[0].name')).toBe('burghul');
+    const next = setTextField(t, 'steps[1]', 'c');
+    expect(next.steps).toEqual(['a', 'c']);
+    expect(t.steps).toEqual(['a', 'b']);
+    expect(replaceInField(t, 'ingredients[0].name', 'burghul', 'bulgur').ingredients[0].name).toBe('bulgur');
+    expect(setTextField(t, 'nope[3]', 'x')).toBe(t);
+  });
+});
+
+describe('diff', () => {
+  it('marks additions and removals', () => {
+    expect(diffLines(['a', 'b', 'c'], ['a', 'c', 'd'])).toEqual([
+      { kind: 'same', text: 'a' },
+      { kind: 'del', text: 'b' },
+      { kind: 'same', text: 'c' },
+      { kind: 'add', text: 'd' },
+    ]);
+  });
+});

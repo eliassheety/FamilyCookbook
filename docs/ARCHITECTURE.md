@@ -30,7 +30,7 @@ docs/              architecture, setup guide, iPhone Shortcut guide
 | Path | Who writes | Notes |
 |---|---|---|
 | `uploads/{uid}/{draftId}/{n}.jpg` | owner (member) | import photos, full quality, ≤ 15 MB each |
-| `recipes/{recipeId}/original/{n}.jpg` | members | full-quality source scans (handwritten pages) — kept forever |
+| `recipes/{recipeId}/original/{n}.jpg` | functions only (copied from `uploads/` by `onRecipeCreated`); author/admin may delete | full-quality source scans (handwritten pages) — kept forever |
 | `recipes/{recipeId}/main.jpg` | recipe author/admin | compressed (≤ 1600px, ~80% JPEG), client-side |
 | `comments/{recipeId}/{commentId}/{n}.jpg` | comment author | compressed cooking photos |
 | `backups/…` | functions only | weekly JSON export |
@@ -59,15 +59,15 @@ Pure functions with an injectable Anthropic client so they can be unit-tested wi
 | members | member | — (functions) | — (functions) | — |
 | users/{uid} | member | self | self | — |
 | users/{uid}/favorites,notes | self | self | self | self |
-| recipes | member | member (addedBy = self) | author or admin (others → suggestions); counters only by functions | — (soft delete via `deletedAt` by author/admin) |
+| recipes | member | member (addedBy = self; with `draftId` only as the draft owner and id = draftId) | author or admin (others → suggestions); counters only by functions | — (soft delete via `deletedAt` by author/admin) |
 | recipes/*/versions | member | functions | — | — |
 | recipes/*/comments | member | member (authorUid = self) | author (text/images/editedAt only) | author or admin |
-| suggestions | member | member (suggestedBy = self, status open) | — (functions) | — |
+| suggestions | member | member (suggestedBy = self, status open, `proposed` validated) | — (functions) | — |
 | collections | owner or sharedWith | owner | owner | owner |
 | labels | member | member (status:'active', manual) | admin | admin |
 | drafts | owner | owner (status processing) | owner (status saved/discarded only) | owner |
 | accessRequests | admin; self-request by requester | member (referral) or any signed-in non-member (self, own email) | — (functions) | — |
-| importTokens, mail, backups | — | — | — | — |
+| importTokens, importRateLimits, aiUsage, mail, backups | — | — | — | — |
 
 ## Emails (nodemailer, Gmail SMTP)
 - @mention in a comment → each mentioned member (except the author).
@@ -78,4 +78,8 @@ Mail language = recipient's `users/{uid}.language` (fallback de). Templates live
 
 ## Scheduled
 - `weeklyBackup` (Sun 03:00 Europe/Vienna): JSON export of all collections to `backups/YYYY-MM-DD.json`.
-- `purgeTrash` (daily): hard-delete recipes with `deletedAt` older than 30 days (and their Storage files).
+- `purgeTrash` (daily): hard-delete recipes with `deletedAt` older than 30 days (and their Storage files); old drafts and `aiUsage` counters.
+- `sweepStuckDrafts` (every 15 min): drafts still `processing` after 10 min → `failed` with a friendly error (the pipeline itself has a 240 s deadline).
+
+## AI rate limit
+Per user and day (Vienna date) `aiUsage/{uid}_{YYYY-MM-DD}` counts AI calls (`onDraftCreated`, `reprocessDraft`, `translateRecipe`); limit 60/day. Over the limit: draft → `failed`, callables → `resource-exhausted`.

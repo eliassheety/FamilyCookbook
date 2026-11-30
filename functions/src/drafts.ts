@@ -6,11 +6,16 @@ import { ANTHROPIC_API_KEY } from './lib/config';
 import { db, bucket, FieldValue } from './lib/firebase';
 import { requireMember, reqDocId } from './lib/auth';
 import { fetchHtml } from './lib/fetch';
-import { findDuplicates, slugifyLabelId, LABEL_ID_RE, type DupCandidate } from './lib/util';
+import { findDuplicates, slugifyLabelId, withDeadline, LABEL_ID_RE, type DupCandidate } from './lib/util';
+import { AI_LIMIT_MESSAGE, consumeAiQuota, requireAiQuota } from './lib/aiQuota';
 import { extractRecipe } from './ai';
+import type { DocumentReference } from 'firebase-admin/firestore';
 import type { Draft, ExtractionResult, Label, LabelCategory, Recipe } from '@shared/types';
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+/** Overall pipeline deadline — below the 300 s function timeout so the catch can still mark the draft failed. */
+export const PIPELINE_DEADLINE_MS = 240_000;
+export const TIMEOUT_MESSAGE = 'Processing took too long — please try again, or enter the recipe manually.';
 const CATEGORIES: LabelCategory[] = ['type', 'cuisine', 'method', 'diet', 'occasion', 'effort', 'ingredient', 'other'];
 
 /** Loads an image for the AI — only from the draft owner's uploads or recipe originals. */
@@ -64,7 +69,7 @@ async function writeProposedLabels(result: ExtractionResult): Promise<void> {
   }
 }
 
-export async function processDraft(draftId: string): Promise<void> {
+export async function processDraft(draftId: string, opts: { quotaConsumed?: boolean } = {}): Promise<void> {
   const ref = db.doc(`drafts/${draftId}`);
   const snap = await ref.get();
   if (!snap.exists) return;
@@ -76,38 +81,49 @@ export async function processDraft(draftId: string): Promise<void> {
     if (!key || key === 'unset') {
       throw new Error('AI key not configured yet — an admin needs to add ANTHROPIC_API_KEY (see docs/SETUP.md). You can still enter the recipe manually.');
     }
-    const labels = await activeLabels();
-    const result = await extractRecipe(draft.input ?? {}, {
-      labels,
-      dialect: 'lebanese',
-      loadImage: (path: string) => loadImageFor(draft.ownerUid, path),
-      fetchUrl: fetchHtml,
-    });
-    // Only keep label ids that are actually active.
-    const activeIds = new Set(labels.map((l) => l.id));
-    result.labels = (result.labels ?? []).filter((l) => activeIds.has(l));
-
-    const t = result.text ?? ({} as Recipe['text']);
-    const titles = [t.original?.title, t.de?.title, t.en?.title, t.ar?.title].filter((x): x is string => !!x);
-    const possibleDuplicates = findDuplicates(titles, result.source?.url ?? draft.input?.url, await duplicateCandidates());
-
-    await writeProposedLabels(result);
-
-    await db.runTransaction(async (tx) => {
-      const cur = await tx.get(ref);
-      if (!cur.exists || cur.get('status') !== 'processing') return; // discarded meanwhile
-      tx.update(ref, {
-        result: JSON.parse(JSON.stringify(result)), // strip undefined
-        possibleDuplicates,
-        status: 'ready',
-        error: FieldValue.delete(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    });
+    if (!opts.quotaConsumed && !(await consumeAiQuota(draft.ownerUid))) throw new Error(AI_LIMIT_MESSAGE);
+    await withDeadline(runPipeline(ref, draft), PIPELINE_DEADLINE_MS, TIMEOUT_MESSAGE);
   } catch (e) {
     logger.error('Draft processing failed', { draftId, error: String(e) });
-    await ref.update({ status: 'failed', error: String((e as Error)?.message ?? e).slice(0, 500), updatedAt: FieldValue.serverTimestamp() }).catch(() => undefined);
+    await db
+      .runTransaction(async (tx) => {
+        const cur = await tx.get(ref);
+        if (!cur.exists || cur.get('status') !== 'processing') return; // discarded / finished meanwhile
+        tx.update(ref, { status: 'failed', error: String((e as Error)?.message ?? e).slice(0, 500), updatedAt: FieldValue.serverTimestamp() });
+      })
+      .catch(() => undefined);
   }
+}
+
+async function runPipeline(ref: DocumentReference, draft: Draft): Promise<void> {
+  const labels = await activeLabels();
+  const result = await extractRecipe(draft.input ?? {}, {
+    labels,
+    dialect: 'lebanese',
+    loadImage: (path: string) => loadImageFor(draft.ownerUid, path),
+    fetchUrl: fetchHtml,
+  });
+  // Only keep label ids that are actually active.
+  const activeIds = new Set(labels.map((l) => l.id));
+  result.labels = (result.labels ?? []).filter((l) => activeIds.has(l));
+
+  const t = result.text ?? ({} as Recipe['text']);
+  const titles = [t.original?.title, t.de?.title, t.en?.title, t.ar?.title].filter((x): x is string => !!x);
+  const possibleDuplicates = findDuplicates(titles, result.source?.url ?? draft.input?.url, await duplicateCandidates());
+
+  await writeProposedLabels(result);
+
+  await db.runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    if (!cur.exists || cur.get('status') !== 'processing') return; // discarded meanwhile
+    tx.update(ref, {
+      result: JSON.parse(JSON.stringify(result)), // strip undefined
+      possibleDuplicates,
+      status: 'ready',
+      error: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
 }
 
 export const onDraftCreated = onDocumentCreated(
@@ -126,8 +142,9 @@ export const reprocessDraft = onCall(
     const snap = await ref.get();
     if (!snap.exists || snap.get('ownerUid') !== caller.uid) throw new HttpsError('not-found', 'Draft not found');
     if (snap.get('status') === 'saved') throw new HttpsError('failed-precondition', 'Draft already saved');
+    await requireAiQuota(caller.uid);
     await ref.update({ status: 'processing', error: FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
-    await processDraft(draftId);
+    await processDraft(draftId, { quotaConsumed: true });
     return { ok: true };
   },
 );

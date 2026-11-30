@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { Draft, Lang, RecipeText, SourceLang, SourceType, UncertainFlag } from '@shared/types';
 import type { EditableRecipe } from '../data/api';
-import { call } from '../firebase';
+import { AI_CALL_TIMEOUT, call } from '../firebase';
 import { replaceInField } from '../lib/fieldPath';
 import { dirFor, emptyText } from '../lib/recipeText';
 import { TextEditor } from './TextEditor';
@@ -87,7 +87,7 @@ export function RecipeEditor({
     setTranslating(true);
     setErr(null);
     try {
-      const res = await call('translateRecipe', { text: clean(data.text.original)!, from: data.originalLanguage });
+      const res = await call('translateRecipe', { text: clean(data.text.original)!, from: data.originalLanguage }, { timeout: AI_CALL_TIMEOUT });
       setData((d) => ({ ...d, text: { original: d.text.original, de: res.de, en: res.en, ar: d.originalLanguage === 'ar' ? undefined : (res.ar ?? d.text.ar) } }));
       setOriginalDirty(false);
     } catch (e) {

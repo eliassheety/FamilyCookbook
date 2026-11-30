@@ -54,7 +54,7 @@ export function LabelEditor({ value, onChange }: { value: LabelState; onChange: 
     if (!name) return;
     setErr(null);
     let id = slugify(name);
-    if (labelById.has(id) && labelName(labelById.get(id), id, lang).toLowerCase() !== name.toLowerCase()) id = `${id}-${Date.now().toString(36)}`;
+    if (labelById.has(id) && labelName(labelById.get(id), id, lang).toLowerCase() !== name.toLowerCase()) id = `${id.slice(0, 39).replace(/-+$/, '')}-${Date.now().toString(36)}`;
     try {
       if (!labelById.has(id)) await createManualLabel(id, user.uid, newCat, { de: name, en: name, ar: name });
       add(id);

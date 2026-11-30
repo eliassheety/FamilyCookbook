@@ -76,13 +76,22 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
   }
   upd.mainImage = main;
 
-  // Counters / defaults.
-  upd.commentCount = 0;
-  upd.cookedCount = 0;
-  upd.version = 1;
-  for (const k of ['labels', 'removedLabels', 'manualLabels', 'flags'] as const) if (!Array.isArray(r[k])) upd[k] = [];
-  if (r.deletedAt === undefined) upd.deletedAt = null;
-  await snap.ref.update(upd);
+  // Apply in a transaction: image fields only if the author has not changed them meanwhile
+  // (e.g. uploaded a main photo while we were copying), counters only if not yet initialised.
+  await db.runTransaction(async (tx) => {
+    const cur = await tx.get(snap.ref);
+    if (!cur.exists) return;
+    const c = cur.data() as Recipe & Record<string, unknown>;
+    const write: Record<string, unknown> = { updatedBy: 'system' };
+    if (stableStringify(c.mainImage ?? null) === stableStringify(r.mainImage ?? null)) write.mainImage = upd.mainImage;
+    if (stableStringify(c.originalImages ?? null) === stableStringify(r.originalImages ?? null)) write.originalImages = upd.originalImages;
+    if (typeof c.commentCount !== 'number') write.commentCount = 0;
+    if (typeof c.cookedCount !== 'number') write.cookedCount = 0;
+    if (c.version == null) write.version = 1;
+    for (const k of ['labels', 'removedLabels', 'manualLabels', 'flags'] as const) if (!Array.isArray(c[k])) write[k] = [];
+    if (c.deletedAt === undefined) write.deletedAt = null;
+    tx.update(snap.ref, write);
+  });
 });
 
 function changedKeys(a: Record<string, unknown>, b: Record<string, unknown>): string[] {

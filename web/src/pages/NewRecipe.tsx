@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { Lang } from '@shared/types';
 import { useMemberSession } from '../data/session';
-import { createRecipe } from '../data/api';
+import { autoTranslateRecipe, createRecipe } from '../data/api';
 import { emptyText } from '../lib/recipeText';
 import { PageHeader } from '../components/Layout';
 import { RecipeEditor } from '../components/RecipeEditor';
@@ -38,6 +38,8 @@ export default function NewRecipe() {
         onSave={async (data) => {
           const id = await createRecipe({ data, uid: user.uid, name: displayName, originalImages: [] });
           toast(t('edit.saved'));
+          // Non-blocking: fill in missing translations in the background.
+          autoTranslateRecipe(id, data).catch(() => toast(t('edit.translateFailed'), 'error'));
           nav(`/r/${id}`, { replace: true });
         }}
       />

@@ -6,7 +6,8 @@ import { setDraftStatus } from '../data/api';
 import { tsMillis, tsToDate } from '../data/types';
 import { intlLocale } from '../i18n';
 import { PageHeader } from '../components/Layout';
-import { Empty } from '../components/States';
+import { Empty, errorMessage } from '../components/States';
+import { useToast } from '../components/Toast';
 import { StorageImage } from '../components/StorageImage';
 import { Icon } from '../components/Icon';
 
@@ -14,6 +15,7 @@ export default function Drafts() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
   const { openDrafts } = useCookbook();
+  const toast = useToast();
   const drafts = [...openDrafts].sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
   const fmt = new Intl.DateTimeFormat(intlLocale(lang), { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -51,7 +53,7 @@ export default function Drafts() {
                   className="icon-btn danger"
                   aria-label={t('drafts.discard')}
                   onClick={() => {
-                    if (confirm(t('drafts.discardConfirm'))) void setDraftStatus(d.id, 'discarded');
+                    if (confirm(t('drafts.discardConfirm'))) setDraftStatus(d.id, 'discarded').catch((e) => toast(t('common.error', { message: errorMessage(e) }), 'error'));
                   }}
                 >
                   <Icon name="trash" />

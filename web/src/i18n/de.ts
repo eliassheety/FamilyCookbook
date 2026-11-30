@@ -44,6 +44,7 @@ export default defineLocale({
     reprocess: 'Nochmal versuchen', editManually: 'Selbst ausfüllen', notRecipe: 'Das sieht nicht nach einem Rezept aus. Prüf den Text oder versuch es mit einem Screenshot.',
     duplicates: 'Ist vielleicht schon im Kochbuch:', dupSameUrl: 'gleicher Link', dupSimilar: 'ähnlicher Titel', discarded: 'Entwurf verworfen',
     gone: 'Dieser Entwurf wurde schon gespeichert oder verworfen.',
+    stuck: 'Das dauert ungewöhnlich lange. Du kannst es nochmal starten.',
   },
   drafts: {
     title: 'Entwürfe', empty: 'Keine Entwürfe', emptyBody: 'Rezepte, die du aus anderen Apps teilst, warten hier, bis du sie speicherst.',
@@ -66,6 +67,7 @@ export default defineLocale({
     keep: 'So lassen', sourcePhotos: 'Originalfotos', sourceText: 'Originaltext', showSource: 'Original zeigen', hideSource: 'Original ausblenden',
     saveRecipe: 'Rezept speichern', saveChanges: 'Änderungen speichern', suggest: 'Änderung vorschlagen', suggestMessage: 'Nachricht an {{name}} (optional)',
     saved: 'Gespeichert', suggested: 'Deine Änderung wurde {{name}} zur Freigabe geschickt.', titleRequired: 'Das Rezept braucht einen Titel.',
+    translateFailed: 'Die automatische Übersetzung hat nicht geklappt – du kannst sie später über „Bearbeiten“ ergänzen.',
     leaveConfirm: 'Änderungen verwerfen?', warnings: 'Hinweis',
   },
   recipe: {
@@ -79,6 +81,7 @@ export default defineLocale({
     history: 'Versionsverlauf', historyEmpty: 'Keine früheren Versionen.', versionBy: 'Version {{v}} · {{name}}', restoreConfirm: 'Diese Version wiederherstellen?', restored: 'Version wiederhergestellt',
     notFound: 'Dieses Rezept gibt es nicht oder es wurde gelöscht.', inTrash: 'Dieses Rezept liegt im Papierkorb.', more: 'Mehr', time: 'Zeit', checkHint: 'Tipp auf eine Zutat, um sie abzuhaken.',
     openSource: 'Quelle öffnen', step: 'Schritt {{n}}', original: 'Original ({{lang}})', translatedFrom: 'Übersetzung · Original: {{lang}}',
+    suggestions: 'Änderungsvorschläge',
   },
   comments: {
     title: 'Kommentare', empty: 'Noch keine Kommentare. Schon nachgekocht? Erzähl’s der Familie!', placeholder: 'Kommentar schreiben… mit @ jemanden markieren',
@@ -117,6 +120,7 @@ export default defineLocale({
     approveLabel: 'Übernehmen', rejectLabel: 'Ablehnen', backfilled: 'Zu {{count}} Rezepten hinzugefügt', trash: 'Papierkorb', trashEmpty: 'Der Papierkorb ist leer.',
     deletedOn: 'Gelöscht am {{date}}', purgeHint: 'Rezepte werden nach 30 Tagen endgültig gelöscht.', notAdmin: 'Nur Admins sehen diese Seite.', done: 'Erledigt',
     suggestedBy: '{{name}} schlägt vor', forRecipe: 'für „{{title}}“',
+    stale: 'Das Rezept wurde nach diesem Vorschlag geändert (v{{from}} → v{{to}}). Vergleiche vor dem Übernehmen mit der aktuellen Version.', applyAnyway: 'Trotzdem übernehmen', incomplete: 'Dieser Vorschlag ist unvollständig.',
   },
   units: { g: 'g', kg: 'kg', ml: 'ml', l: 'l', tsp: 'TL', tbsp: 'EL', pc: 'Stk.', pinch: 'Prise', cup: 'Tasse' },
 });

@@ -9,4 +9,4 @@ export { onRecipeCreated, onRecipeUpdated } from './recipes';
 export { onSuggestionCreated, decideSuggestion } from './suggestions';
 export { decideLabel } from './labels';
 export { translateRecipe } from './translate';
-export { weeklyBackup, purgeTrash } from './scheduled';
+export { weeklyBackup, purgeTrash, sweepStuckDrafts } from './scheduled';

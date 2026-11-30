@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { doc, getDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
 import type { Ingredient, Lang } from '@shared/types';
 import { db } from '../firebase';
 import { useCookbook } from '../data/cookbook';
@@ -20,6 +20,8 @@ import { VersionHistory } from '../components/VersionHistory';
 import { Icon } from '../components/Icon';
 import { NotFound, Spinner, errorMessage } from '../components/States';
 import { useToast } from '../components/Toast';
+import { SuggestionCard } from '../components/SuggestionCard';
+import type { RecipeDoc, SuggestionDoc } from '../data/types';
 
 function unitLabel(unit: string | null, t: (k: string) => string): string {
   if (!unit) return '';
@@ -45,6 +47,53 @@ function IngredientRow({ ing, factor, locale, checked, onToggle, t }: { ing: Ing
   );
 }
 
+/** Open suggestions for a recipe — only subscribed for its author / admins (who can decide them). */
+function useOpenSuggestions(recipeId: string, enabled: boolean) {
+  const [items, setItems] = useState<SuggestionDoc[]>([]);
+  useEffect(() => {
+    if (!enabled) return setItems([]);
+    return onSnapshot(
+      query(collection(db, 'suggestions'), where('recipeId', '==', recipeId), where('status', '==', 'open')),
+      (s) => setItems(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SuggestionDoc, 'id'>) }))),
+      () => setItems([]),
+    );
+  }, [recipeId, enabled]);
+  return items;
+}
+
+function SuggestionsPanel({ recipe, items, focusId }: { recipe: RecipeDoc; items: SuggestionDoc[]; focusId: string | null }) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(!!focusId);
+  const focusPresent = !!focusId && items.some((s) => s.id === focusId);
+  useEffect(() => {
+    if (!focusPresent) return;
+    setOpen(true);
+    // Wait for the cards to render, then bring the linked one into view.
+    const h = requestAnimationFrame(() =>
+      (document.getElementById(`suggestion-${focusId}`) ?? ref.current)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
+    return () => cancelAnimationFrame(h);
+  }, [focusPresent, focusId]);
+  if (!items.length) return null;
+  return (
+    <section ref={ref} className="recipe-suggestions" aria-labelledby="sugg-h">
+      <h2 id="sugg-h">
+        <button className="btn btn-link" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+          {t('recipe.suggestions')} <span className="pill">{items.length}</span>
+        </button>
+      </h2>
+      {open && (
+        <ul className="admin-list">
+          {items.map((s) => (
+            <SuggestionCard key={s.id} s={s} recipe={recipe} showRecipeLink={false} highlight={s.id === focusId} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function RecipeView() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
@@ -56,6 +105,10 @@ export default function RecipeView() {
   const { user, isAdmin } = useMemberSession();
   const recipe = recipeById.get(id);
   const comments = useComments(id);
+  const [params] = useSearchParams();
+  const focusSuggestion = params.get('suggestion');
+  const mayDecide = !!recipe && (recipe.addedBy === user.uid || isAdmin);
+  const openSuggestions = useOpenSuggestions(id, mayDecide);
 
   const [showOriginal, setShowOriginal] = useState(false);
   const [servings, setServings] = useState<number | null>(null);
@@ -159,9 +212,13 @@ export default function RecipeView() {
               onClick={async () => {
                 setMenu(false);
                 if (!confirm(t('recipe.deleteConfirm'))) return;
-                await trashRecipe(id, user.uid);
-                toast(t('recipe.deleted'));
-                nav('/', { replace: true });
+                try {
+                  await trashRecipe(id, user.uid);
+                  toast(t('recipe.deleted'));
+                  nav('/', { replace: true });
+                } catch (e) {
+                  toast(t('common.error', { message: errorMessage(e) }), 'error');
+                }
               }}
             >
               <Icon name="trash" /> {t('common.delete')}
@@ -190,6 +247,7 @@ export default function RecipeView() {
 
       <div className="recipe-body">
         {recipe.deletedAt && <div className="callout callout-warn">{t('recipe.inTrash')}</div>}
+        {canEdit && <SuggestionsPanel recipe={recipe} items={openSuggestions} focusId={focusSuggestion} />}
         <header className="recipe-head" dir={textDir} lang={isOriginal && recipe.originalLanguage === 'ar-Latn' ? 'ar-Latn' : undefined}>
           <h1 className="recipe-title">{text.title}</h1>
           {text.description && <p className="recipe-desc">{text.description}</p>}

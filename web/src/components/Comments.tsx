@@ -44,8 +44,9 @@ function CommentItem({ c, recipeId, names }: { c: CommentDoc; recipeId: string; 
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
   const { user, isAdmin } = useMemberSession();
-  const { people } = useCookbook();
+  const { people, personByUid } = useCookbook();
   const toast = useToast();
+  const authorName = personByUid.get(c.authorUid)?.name ?? c.authorName;
   const [showOriginal, setShowOriginal] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(c.text);
@@ -66,7 +67,7 @@ function CommentItem({ c, recipeId, names }: { c: CommentDoc; recipeId: string; 
   return (
     <li className="comment">
       <div className="comment-head">
-        <strong>{c.authorName}</strong>
+        <strong>{authorName}</strong>
         {date && <time dateTime={date.toISOString()}>{new Intl.DateTimeFormat(intlLocale(lang), { dateStyle: 'medium' }).format(date)}</time>}
         {c.editedAt && <small>({t('comments.edited')})</small>}
         <span className="grow" />
@@ -110,7 +111,7 @@ function CommentItem({ c, recipeId, names }: { c: CommentDoc; recipeId: string; 
       {c.imagePaths?.length > 0 && (
         <div className="comment-photos">
           {c.imagePaths.map((p, i) => (
-            <button key={p} className="thumb" onClick={() => setLightbox(i)} aria-label={`${c.authorName} ${i + 1}`}>
+            <button key={p} className="thumb" onClick={() => setLightbox(i)} aria-label={`${authorName} ${i + 1}`}>
               <StorageImage path={p} alt="" />
             </button>
           ))}
