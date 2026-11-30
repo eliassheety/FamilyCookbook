@@ -12,6 +12,10 @@ Firebase project **FamilyCookbook** (`familycookbook-28a20`), Blaze plan with bu
 - Keyless GitHub login: Workload Identity pool `github`, provider `familycookbook`, accepting only the repository
   `eliassheety/FamilyCookbook`, allowed to act as `github-deploy`.
 
+- APIs enabled: IAM Service Account Credentials (needed once for keyless login).
+- One-time service-agent permissions: compute SA → Cloud Run Invoker + Eventarc Event Receiver;
+  Pub/Sub service agent → Service Account Token Creator.
+
 Every push to `main` now deploys automatically (`.github/workflows/deploy.yml`).
 
 ## Still to do by you (only things that involve your own keys)
@@ -34,10 +38,9 @@ Until then the app runs, but AI import and emails are off (recipes can still be 
 GitHub → Settings → Secrets and variables → Actions → **Variables** → `INITIAL_ADMINS` = `you@gmail.com,other@gmail.com`.
 Default is `eliassheety@gmail.com`. After the first admin exists, promote people in the app's Admin screen instead.
 
-## If the first deploy fails with a permission error
-Some first-time steps grant Google's own service agents access (Storage rules reading Firestore, event triggers).
-If the log says the deploy account lacks permission to change IAM policy: in Google Cloud → **IAM** → edit
-`github-deploy` → add role **Project IAM Admin** → re-run the workflow. (It was deliberately not granted up front.)
+## If a deploy fails with a permission error about service agents
+The log prints the exact `gcloud projects add-iam-policy-binding …` lines needed. Add those roles in Google Cloud → IAM
+(Grant access) as project owner, then re-run the workflow. `github-deploy` deliberately has no IAM-admin rights.
 
 ## First use
 1. Open https://familycookbook-28a20.web.app on your phone → **Sign in with Google** → **Become admin**.
