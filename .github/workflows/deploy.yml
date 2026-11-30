@@ -57,7 +57,12 @@ jobs:
         run: npm --prefix web run build
       - name: Function parameters
         run: |
-          printf 'INITIAL_ADMINS=%s\n' "${{ vars.INITIAL_ADMINS || 'eliassheety@gmail.com' }}" > functions/.env
+          {
+            printf 'INITIAL_ADMINS=%s\n' "${{ vars.INITIAL_ADMINS || 'eliassheety@gmail.com' }}"
+            printf 'APP_URL=%s\n' "${{ vars.APP_URL || 'https://familycookbook-28a20.web.app' }}"
+            printf 'AI_MODEL=%s\n' "${{ vars.AI_MODEL || 'claude-sonnet-5-5' }}"
+            printf 'AI_MODEL_FAST=%s\n' "${{ vars.AI_MODEL_FAST || 'claude-haiku-5-5' }}"
+          } > functions/.env
       - name: Enable required Google APIs
         run: |
           gcloud services enable --project "$PROJECT_ID" \
