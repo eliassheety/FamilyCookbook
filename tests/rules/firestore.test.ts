@@ -145,6 +145,23 @@ describe('recipes', () => {
     await assertFails(deleteDoc(doc(as('alice'), 'recipes/r1')));
     await assertFails(deleteDoc(doc(as('admin'), 'recipes/r1')));
   });
+  it('thumbnail fields are functions-only: absent/null on create, unchanged on update', async () => {
+    const db = as('bob');
+    await assertSucceeds(setDoc(doc(db, 'recipes/t1'), { ...recipe('bob'), thumbImage: null, thumbFor: null }));
+    await assertFails(setDoc(doc(db, 'recipes/t2'), { ...recipe('bob'), thumbImage: 'recipes/t2/thumb.jpg' }));
+    await assertFails(setDoc(doc(db, 'recipes/t3'), { ...recipe('bob'), thumbFor: 'recipes/t3/main.jpg' }));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'recipes/r1'), { mainImage: 'recipes/r1/main.jpg', thumbImage: 'recipes/r1/thumb.jpg', thumbFor: 'recipes/r1/main.jpg', updatedBy: 'system' });
+    });
+    const alice = as('alice');
+    // normal edits (incl. changing mainImage) keep working while the system-written fields exist
+    await assertSucceeds(updateDoc(doc(alice, 'recipes/r1'), { servings: 2, updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(alice, 'recipes/r1'), { mainImage: 'comments/r1/c1/0.jpg', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(alice, 'recipes/r1'), { thumbImage: 'comments/r1/c1/0.jpg', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(alice, 'recipes/r1'), { thumbImage: null, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(alice, 'recipes/r1'), { thumbFor: 'comments/r1/c1/0.jpg', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as('admin'), 'recipes/r1'), { thumbFor: null, updatedAt: serverTimestamp() }));
+  });
   it('versions are read-only for clients', async () => {
     await assertFails(addDoc(collection(as('alice'), 'recipes/r1/versions'), { snapshot: {}, changedBy: 'alice' }));
   });

@@ -14,6 +14,7 @@ import { intlLocale } from '../i18n';
 import { StorageImage } from '../components/StorageImage';
 import { Lightbox } from '../components/Lightbox';
 import { LabelChip } from '../components/LabelChip';
+import { markSeen } from '../lib/seen';
 import { Comments, useComments } from '../components/Comments';
 import { CollectionPicker } from '../components/CollectionPicker';
 import { VersionHistory } from '../components/VersionHistory';
@@ -120,6 +121,10 @@ export default function RecipeView() {
   const [note, setNote] = useState<string | null>(null);
   const noteLoaded = useRef('');
   const mainInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (recipe) markSeen(user.uid, id);
+  }, [id, user.uid, !!recipe]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     getDoc(doc(db, 'users', user.uid, 'notes', id))

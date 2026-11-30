@@ -57,6 +57,24 @@ describe('storage', () => {
     await assertSucceeds(uploadBytes(ref(alice(), 'recipes/r1/main.jpg'), JPEG, img));
     await assertFails(uploadBytes(ref(bob(), 'recipes/r1/main.jpg'), JPEG, img));
   });
+  it('thumbnail: members read, no client writes (not even the author)', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), 'recipes/r1/thumb.jpg'), JPEG, img);
+    });
+    await assertSucceeds(getBytes(ref(bob(), 'recipes/r1/thumb.jpg')));
+    await assertFails(getBytes(ref(eve(), 'recipes/r1/thumb.jpg')));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r1/thumb.jpg'), JPEG, img));
+    await assertFails(uploadBytes(ref(bob(), 'recipes/r1/thumb.jpg'), JPEG, img));
+    await assertFails(deleteObject(ref(alice(), 'recipes/r1/thumb.jpg')));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r2/thumb.jpg'), JPEG, img));
+  });
+  it('other files in the recipe folder are neither readable nor writable', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await uploadBytes(ref(ctx.storage(), 'recipes/r1/other.jpg'), JPEG, img);
+    });
+    await assertFails(getBytes(ref(alice(), 'recipes/r1/other.jpg')));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r1/thumb.png'), JPEG, img));
+  });
   it('comment photos: before comment exists anyone (member); afterwards only its author', async () => {
     await assertSucceeds(uploadBytes(ref(bob(), 'comments/r1/newc/0.jpg'), JPEG, img));
     await assertSucceeds(uploadBytes(ref(alice(), 'comments/r1/c1/0.jpg'), JPEG, img));

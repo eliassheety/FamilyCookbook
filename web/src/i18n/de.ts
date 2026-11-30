@@ -26,6 +26,13 @@ export default defineLocale({
     noMatchTitle: 'Nichts gefunden', noMatchBody: 'Weniger Filter oder eine andere Schreibweise probieren.', addRecipe: 'Rezept hinzufügen',
     draftsWaiting_one: '{{count}} Entwurf wartet', draftsWaiting_other: '{{count}} Entwürfe warten', cooked_one: '{{count}}× gekocht', cooked_other: '{{count}}× gekocht',
     view: 'Ansicht', grid: 'Kacheln', list: 'Liste',
+    newTitle: 'Neu im Kochbuch', newBadge: 'Neu', unseen_one: '{{count}} noch nicht angesehen', unseen_other: '{{count}} noch nicht angesehen',
+    oftenCooked: 'Am öftesten gekocht', allRecipes: 'Alle Rezepte', addedAgo: '{{name}}, {{ago}}', you: 'Du',
+    ago: { today: 'heute', yesterday: 'gestern', days_one: 'vor {{count}} Tag', days_other: 'vor {{count}} Tagen' },
+    asFilter: 'Filtern nach', countSuffix_one: 'Rezept', countSuffix_other: 'Rezepte', allFilters: 'Filter', narrowDown: 'Weiter eingrenzen', suggested: 'Vorgeschlagene Filter',
+    activeFilters: 'Aktive Filter', byName: 'von {{name}}', reset: 'Zurücksetzen', showResults_one: '{{count}} Rezept anzeigen', showResults_other: '{{count}} Rezepte anzeigen',
+    tryLabel: 'Kein Titel und keine Zutat passt – aber es gibt ein Label dazu:',
+    addAnother: 'Noch ein Rezept dazu',
   },
   labelCat: { type: 'Gericht', cuisine: 'Küche', method: 'Zubereitung', diet: 'Ernährung', occasion: 'Anlass', effort: 'Aufwand', ingredient: 'Zutat', other: 'Sonstiges' },
   import: {

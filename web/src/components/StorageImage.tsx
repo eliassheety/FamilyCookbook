@@ -36,7 +36,7 @@ export function forgetImageUrl(path: string) {
   persist();
 }
 
-export function useImageUrl(path: string | null | undefined): string | null {
+export function useImageUrl(path: string | null | undefined, retry = 0): string | null {
   const [url, setUrl] = useState<string | null>(() => (path ? (memory.get(path) ?? (/^(https?:|blob:|data:)/.test(path) ? path : null)) : null));
   useEffect(() => {
     let alive = true;
@@ -50,12 +50,31 @@ export function useImageUrl(path: string | null | undefined): string | null {
     return () => {
       alive = false;
     };
-  }, [path]);
+  }, [path, retry]);
   return url;
 }
 
-export function StorageImage({ path, alt, ...rest }: { path: string | null | undefined; alt: string } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'>) {
-  const url = useImageUrl(path);
+export function StorageImage({ path, alt, onError, ...rest }: { path: string | null | undefined; alt: string } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'>) {
+  // A remembered download URL goes stale when a file is rewritten with a new token (e.g. the
+  // function-made thumb.jpg): on a load error forget it and resolve a fresh URL once.
+  const [retry, setRetry] = useState(0);
+  useEffect(() => setRetry(0), [path]);
+  const url = useImageUrl(path, retry);
   if (!url) return <span className={`img-placeholder ${rest.className ?? ''}`} aria-hidden="true" />;
-  return <img src={url} alt={alt} loading="lazy" decoding="async" {...rest} />;
+  return (
+    <img
+      src={url}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onError={(e) => {
+        if (path && retry === 0 && !/^(https?:|blob:|data:)/.test(path)) {
+          forgetImageUrl(path);
+          setRetry(1);
+        }
+        onError?.(e);
+      }}
+      {...rest}
+    />
+  );
 }

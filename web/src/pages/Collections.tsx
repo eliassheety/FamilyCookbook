@@ -10,6 +10,7 @@ import { PageHeader } from '../components/Layout';
 import { Empty, Spinner, errorMessage } from '../components/States';
 import { StorageImage } from '../components/StorageImage';
 import { Icon } from '../components/Icon';
+import { cardImagePath } from '../lib/image';
 import { useToast } from '../components/Toast';
 
 function CollectionTile({ c, owner }: { c: CollectionDoc; owner?: string }) {
@@ -18,7 +19,7 @@ function CollectionTile({ c, owner }: { c: CollectionDoc; owner?: string }) {
   const covers = c.recipeIds
     .map((id) => recipeById.get(id))
     .filter((r) => r && !r.deletedAt)
-    .map((r) => r!.mainImage ?? r!.originalImages[0])
+    .map((r) => cardImagePath(r!) ?? r!.originalImages[0])
     .filter(Boolean)
     .slice(0, 3) as string[];
   return (

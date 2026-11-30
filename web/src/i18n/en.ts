@@ -24,6 +24,13 @@ const en = {
     noMatchTitle: 'Nothing matches', noMatchBody: 'Try fewer filters or another spelling.', addRecipe: 'Add recipe',
     draftsWaiting_one: '{{count}} draft waiting', draftsWaiting_other: '{{count}} drafts waiting', cooked_one: 'cooked {{count}}×', cooked_other: 'cooked {{count}}×',
     view: 'View', grid: 'Grid', list: 'List',
+    newTitle: 'New in the cookbook', newBadge: 'New', unseen_one: '{{count}} you haven’t opened', unseen_other: '{{count}} you haven’t opened',
+    oftenCooked: 'Cooked most often', allRecipes: 'All recipes', addedAgo: '{{name}}, {{ago}}', you: 'You',
+    ago: { today: 'today', yesterday: 'yesterday', days_one: '{{count}} day ago', days_other: '{{count}} days ago' },
+    asFilter: 'Filter by', countSuffix_one: 'recipe', countSuffix_other: 'recipes', allFilters: 'Filters', narrowDown: 'Narrow down', suggested: 'Suggested filters',
+    activeFilters: 'Active filters', byName: 'by {{name}}', reset: 'Reset', showResults_one: 'Show {{count}} recipe', showResults_other: 'Show {{count}} recipes',
+    tryLabel: 'No title or ingredient matches – but there’s a label:',
+    addAnother: 'Add another recipe',
   },
   labelCat: { type: 'Dish', cuisine: 'Cuisine', method: 'Method', diet: 'Diet', occasion: 'Occasion', effort: 'Effort', ingredient: 'Ingredient', other: 'Other' },
   import: {

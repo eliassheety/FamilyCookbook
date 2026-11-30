@@ -116,6 +116,10 @@ export interface Recipe {
   /** Storage paths. */
   mainImage?: string | null; // compressed display image
   originalImages: string[]; // full-quality scans/photos of the source (handwritten pages etc.)
+  /** Small card image (recipes/{id}/thumb.jpg, ≤ 600px) — written by functions only; null if none could be made. */
+  thumbImage?: string | null;
+  /** The mainImage path thumbImage was made from (functions only). thumbFor !== mainImage → thumb outdated. */
+  thumbFor?: string | null;
 
   flags: UncertainFlag[];
 

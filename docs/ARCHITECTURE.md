@@ -31,7 +31,8 @@ docs/              architecture, setup guide, iPhone Shortcut guide
 |---|---|---|
 | `uploads/{uid}/{draftId}/{n}.jpg` | owner (member) | import photos, full quality, ≤ 15 MB each |
 | `recipes/{recipeId}/original/{n}.jpg` | functions only (copied from `uploads/` by `onRecipeCreated`); author/admin may delete | full-quality source scans (handwritten pages) — kept forever |
-| `recipes/{recipeId}/main.jpg` | recipe author/admin | compressed (≤ 1600px, ~80% JPEG), client-side |
+| `recipes/{recipeId}/main.jpg` | recipe author/admin | compressed (≤ 1600px, ~80% JPEG), client-side; web-import photos are downscaled by `onRecipeCreated` (sharp, ≤ 1600px, JPEG 82, no metadata) |
+| `recipes/{recipeId}/thumb.jpg` | functions only | card thumbnail (≤ 600px, JPEG 78) of the current `mainImage`; recipe fields `thumbImage` + `thumbFor` (= mainImage it was made from), kept in sync by `onRecipeCreated`/`onRecipeUpdated` |
 | `comments/{recipeId}/{commentId}/{n}.jpg` | comment author | compressed cooking photos |
 | `backups/…` | functions only | weekly JSON export |
 All reads: members only.
