@@ -26,7 +26,7 @@ export const onSuggestionCreated = onDocumentCreated({ document: 'suggestions/{i
   }));
 });
 
-export const decideSuggestion = onCall({ secrets: MAIL_SECRETS }, async (req) => {
+export const decideSuggestion = onCall({ invoker: "public", secrets: MAIL_SECRETS }, async (req) => {
   const caller = await requireMember(req);
   const d = (req.data ?? {}) as { suggestionId?: unknown; accept?: unknown; force?: unknown };
   const suggestionId = reqDocId(d.suggestionId, 'suggestionId');

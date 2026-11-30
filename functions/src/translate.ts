@@ -8,7 +8,7 @@ import type { RecipeText, SourceLang } from '@shared/types';
 
 const LANGS: SourceLang[] = ['de', 'en', 'ar', 'ar-Latn', 'other'];
 
-export const translateRecipe = onCall({ secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120 }, async (req) => {
+export const translateRecipe = onCall({ invoker: "public", secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120 }, async (req) => {
   const caller = await requireMember(req);
   const d = (req.data ?? {}) as { text?: RecipeText; from?: SourceLang };
   if (!d.text || typeof d.text !== 'object' || typeof d.text.title !== 'string' || !Array.isArray(d.text.ingredients) || !Array.isArray(d.text.steps)) {

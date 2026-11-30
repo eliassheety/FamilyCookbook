@@ -11,7 +11,7 @@ import { sendMail, sendMany } from './email/mailer';
 import { seedDefaultLabelsIfEmpty } from './labels';
 import type { AccessRequest, Member, Role } from '@shared/types';
 
-export const claimAdmin = onCall(async (req) => {
+export const claimAdmin = onCall({ invoker: "public" }, async (req) => {
   const v = requireVerified(req);
   if (!initialAdmins().includes(v.email)) throw new HttpsError('permission-denied', 'Not an initial admin');
   const ref = db.doc(`members/${v.email}`);
@@ -29,7 +29,7 @@ export const claimAdmin = onCall(async (req) => {
   return { ok };
 });
 
-export const decideAccessRequest = onCall({ secrets: MAIL_SECRETS }, async (req) => {
+export const decideAccessRequest = onCall({ invoker: "public", secrets: MAIL_SECRETS }, async (req) => {
   const caller = await requireAdmin(req);
   const d = (req.data ?? {}) as { requestId?: unknown; approve?: unknown; role?: unknown };
   const requestId = reqDocId(d.requestId, 'requestId');
@@ -72,7 +72,7 @@ export const decideAccessRequest = onCall({ secrets: MAIL_SECRETS }, async (req)
   return { ok: true };
 });
 
-export const setMemberRole = onCall(async (req) => {
+export const setMemberRole = onCall({ invoker: "public" }, async (req) => {
   const caller = await requireAdmin(req);
   const d = (req.data ?? {}) as { email?: unknown; role?: unknown };
   const email = reqString(d.email, 'email', 254).toLowerCase();

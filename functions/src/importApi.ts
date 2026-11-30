@@ -114,7 +114,7 @@ export const importHttp = onRequest(
   },
 );
 
-export const createImportToken = onCall(async (req) => {
+export const createImportToken = onCall({ invoker: "public" }, async (req) => {
   const caller = await requireMember(req);
   const label = reqString((req.data as { label?: unknown })?.label, 'label', 60);
   const active = await db.collection(`users/${caller.uid}/importTokens`).where('revoked', '==', false).count().get();
@@ -132,7 +132,7 @@ export const createImportToken = onCall(async (req) => {
   return { token, tokenId: metaRef.id };
 });
 
-export const revokeImportToken = onCall(async (req) => {
+export const revokeImportToken = onCall({ invoker: "public" }, async (req) => {
   const caller = await requireMember(req);
   const tokenId = reqDocId((req.data as { tokenId?: unknown })?.tokenId, 'tokenId');
   const metaRef = db.doc(`users/${caller.uid}/importTokens/${tokenId}`);

@@ -134,7 +134,7 @@ export const onDraftCreated = onDocumentCreated(
 );
 
 export const reprocessDraft = onCall(
-  { secrets: [ANTHROPIC_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
+  { invoker: 'public', secrets: [ANTHROPIC_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
   async (req) => {
     const caller = await requireMember(req);
     const draftId = reqDocId((req.data as { draftId?: unknown })?.draftId, 'draftId');

@@ -26,7 +26,7 @@ export async function seedDefaultLabelsIfEmpty(): Promise<number> {
 }
 
 export const decideLabel = onCall(
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 540, memory: '512MiB' },
+  { invoker: 'public', secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 540, memory: '512MiB' },
   async (req) => {
     await requireAdmin(req);
     const d = (req.data ?? {}) as { labelId?: unknown; approve?: unknown };
