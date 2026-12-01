@@ -1,7 +1,7 @@
 import { defineLocale } from './define';
 
 export default defineLocale({
-  app: { name: 'Familienkochbuch', loading: 'Lädt…', offline: 'Offline – gespeicherte Rezepte werden angezeigt', retry: 'Nochmal versuchen', updated: 'App aktualisiert' },
+  app: { name: 'Family Cookbook', loading: 'Lädt…', offline: 'Offline – gespeicherte Rezepte werden angezeigt', retry: 'Nochmal versuchen', updated: 'App aktualisiert' },
   nav: { settingsShort: 'Profil', home: 'Rezepte', collections: 'Kochbücher', add: 'Neu', drafts: 'Entwürfe', settings: 'Einstellungen', admin: 'Admin', main: 'Hauptnavigation' },
   common: {
     save: 'Speichern', cancel: 'Abbrechen', delete: 'Löschen', edit: 'Bearbeiten', close: 'Schließen', back: 'Zurück', done: 'Fertig', add: 'Hinzufügen',
@@ -117,17 +117,17 @@ export default defineLocale({
     title: 'Einstellungen', language: 'Sprache', account: 'Konto', signedInAs: 'Angemeldet als {{email}}', role: { admin: 'Admin', member: 'Mitglied' },
     invite: 'Jemanden einladen', inviteBody: 'Admins bestätigen jedes neue Mitglied. Nach der Freigabe kommt eine Einladung per E-Mail.',
     inviteEmail: 'Google-E-Mail-Adresse', inviteName: 'Name', inviteNote: 'Hinweis für die Admins', inviteSend: 'Anfrage senden', inviteSent: 'Anfrage an die Admins gesendet.',
-    iphone: 'iPhone-Teilen-Button', iphoneBody: '„Ins Familienkochbuch“ im iPhone-Teilen-Menü einrichten. Geteilte Links, Texte und Fotos landen in deinen Entwürfen.',
+    iphone: 'iPhone-Teilen-Button', iphoneBody: '„Family Cookbook“ im iPhone-Teilen-Menü einrichten. Geteilte Links, Texte und Fotos landen in deinen Entwürfen.',
     tokenLabel: 'Gerätename', tokenLabelPlaceholder: 'z. B. iPhone {{name}}', createToken: 'Schlüssel erstellen', tokenOnce: 'Kopier den Schlüssel jetzt – er wird nur einmal angezeigt.',
     getShortcut: 'Kurzbefehl laden', tokens: 'Verbundene Geräte', noTokens: 'Noch keine Geräte.', revoke: 'Trennen', revoked: 'getrennt',
     revokeConfirm: 'Gerät trennen? Der Kurzbefehl funktioniert dann nicht mehr.', lastUsed: 'zuletzt {{date}}', neverUsed: 'noch nie verwendet',
     manualSteps: [
-      'Öffne die Kurzbefehle-App und leg einen neuen Kurzbefehl „Ins Familienkochbuch“ an.',
+      'Öffne die Kurzbefehle-App und leg einen neuen Kurzbefehl „Family Cookbook“ an.',
       '„Im Share-Sheet anzeigen“ aktivieren und URLs, Text und Bilder erlauben.',
       'Aktion „Inhalte von URL abrufen“ hinzufügen: Methode POST, URL {{url}}.',
       'Header Authorization mit dem Wert „Bearer “ und deinem Schlüssel dahinter hinzufügen.',
       'Anfragetext JSON: url = Kurzbefehl-Eingabe (für Links), text = Kurzbefehl-Eingabe (für Text), images = Fotos Base64-codiert.',
-      'Ein Rezept an „Ins Familienkochbuch“ teilen – es erscheint unter Entwürfe.',
+      'Ein Rezept an „Family Cookbook“ teilen – es erscheint unter Entwürfe.',
     ],
   },
   admin: {

@@ -30,9 +30,9 @@ export default defineConfig({
       },
       devOptions: { enabled: false, type: 'module' },
       manifest: {
-        name: 'Familienkochbuch',
-        short_name: 'Kochbuch',
-        description: 'Unser Familienkochbuch – Rezepte teilen, sammeln, kochen.',
+        name: 'Family Cookbook',
+        short_name: 'Family Cookbook',
+        description: 'Family Cookbook – share, collect and cook recipes together.',
         lang: 'de',
         start_url: '/',
         scope: '/',

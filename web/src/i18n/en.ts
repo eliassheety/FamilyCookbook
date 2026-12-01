@@ -1,5 +1,5 @@
 const en = {
-  app: { name: 'Familienkochbuch', loading: 'Loading…', offline: 'Offline – showing saved recipes', retry: 'Try again', updated: 'App updated' },
+  app: { name: 'Family Cookbook', loading: 'Loading…', offline: 'Offline – showing saved recipes', retry: 'Try again', updated: 'App updated' },
   nav: { settingsShort: 'Settings', home: 'Recipes', collections: 'Cookbooks', add: 'Add', drafts: 'Drafts', settings: 'Settings', admin: 'Admin', main: 'Main navigation' },
   common: {
     save: 'Save', cancel: 'Cancel', delete: 'Delete', edit: 'Edit', close: 'Close', back: 'Back', done: 'Done', add: 'Add',
@@ -115,17 +115,17 @@ const en = {
     title: 'Settings', language: 'Language', account: 'Account', signedInAs: 'Signed in as {{email}}', role: { admin: 'Admin', member: 'Member' },
     invite: 'Invite someone', inviteBody: 'Admins approve every new member. They’ll get an invitation email once approved.',
     inviteEmail: 'Their Google email', inviteName: 'Name', inviteNote: 'Note for the admins', inviteSend: 'Send request', inviteSent: 'Request sent to the admins.',
-    iphone: 'iPhone share button', iphoneBody: 'Add “Ins Familienkochbuch” to the iPhone share sheet. Shared links, text and photos land in your drafts.',
+    iphone: 'iPhone share button', iphoneBody: 'Add “Family Cookbook” to the iPhone share sheet. Shared links, text and photos land in your drafts.',
     tokenLabel: 'Device name', tokenLabelPlaceholder: 'e.g. iPhone {{name}}', createToken: 'Create key', tokenOnce: 'Copy this key now – it’s only shown once.',
     getShortcut: 'Get the shortcut', tokens: 'Connected devices', noTokens: 'No devices yet.', revoke: 'Disconnect', revoked: 'disconnected',
     revokeConfirm: 'Disconnect this device? Its shortcut stops working.', lastUsed: 'last used {{date}}', neverUsed: 'never used',
     manualSteps: [
-      'Open the Shortcuts app and create a new shortcut named “Ins Familienkochbuch”.',
+      'Open the Shortcuts app and create a new shortcut named “Family Cookbook”.',
       'Turn on “Show in Share Sheet” and accept URLs, text and images.',
       'Add “Get Contents of URL”: method POST, URL {{url}}.',
       'Add the header Authorization with the value “Bearer ” followed by your key.',
       'Request body JSON: url = Shortcut Input (for links), text = Shortcut Input (for text), images = Base64-encoded photos.',
-      'Share any recipe to “Ins Familienkochbuch” – it shows up in Drafts.',
+      'Share any recipe to “Family Cookbook” – it shows up in Drafts.',
     ],
   },
   admin: {

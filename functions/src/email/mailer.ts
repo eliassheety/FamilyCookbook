@@ -41,7 +41,7 @@ export async function sendMail(to: Recipient, data: MailData, attachments: Attac
   const m = renderMail(to.lang, data);
   try {
     await t.sendMail({
-      from: { name: 'Familienkochbuch', address: fromAddr },
+      from: { name: 'Family Cookbook', address: fromAddr },
       to: to.email,
       subject: m.subject,
       text: m.text,
