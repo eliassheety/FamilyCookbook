@@ -31,18 +31,18 @@ const dots = (seed: number, n: number, cx: number, cy: number, rx: number, ry: n
     .map(([x, y, k]) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r * (0.6 + k * 0.7))}"/>`)
     .join('')}</g>`;
 
-const COBALT = '#2347b5';
-const DEEP = '#1a3489';
+const COBALT = 'var(--art-rim, #a64e20)';
+const DEEP = 'var(--art-vessel-deep, #1f422e)';
 const HERB = '#3f7d4e';
 const LEAF = '#5f9e4a';
 
-/** Shared paints: s = soft shadow, p = plate well, c = golden crust, b = cobalt enamel body. */
+/** Shared paints: s = soft shadow, p = plate well, c = golden crust, b = ceramic vessel body. */
 export const DEFS =
   '<defs>' +
-  '<radialGradient id="§s"><stop offset=".35" stop-color="#172150" stop-opacity=".26"/><stop offset="1" stop-color="#172150" stop-opacity="0"/></radialGradient>' +
-  '<radialGradient id="§p" cx=".45" cy=".38" r=".62"><stop offset=".55" stop-color="#fff"/><stop offset="1" stop-color="#dfe5f1"/></radialGradient>' +
+  '<radialGradient id="§s"><stop offset=".35" stop-color="var(--art-shadow, #1b261e)" stop-opacity=".22"/><stop offset="1" stop-color="var(--art-shadow, #1b261e)" stop-opacity="0"/></radialGradient>' +
+  '<radialGradient id="§p" cx=".45" cy=".38" r=".62"><stop offset=".55" stop-color="#fcfdf9"/><stop offset="1" stop-color="var(--art-well, #e9ede2)"/></radialGradient>' +
   '<linearGradient id="§c" x1=".15" y1="0" x2=".75" y2="1"><stop offset="0" stop-color="#f8d374"/><stop offset=".5" stop-color="#e09a35"/><stop offset="1" stop-color="#a5561b"/></linearGradient>' +
-  '<linearGradient id="§b" x1="0" x2="1"><stop offset="0" stop-color="#1a3489"/><stop offset=".3" stop-color="#3f66d6"/><stop offset=".7" stop-color="#2347b5"/><stop offset="1" stop-color="#14286b"/></linearGradient>' +
+  '<linearGradient id="§b" x1="0" x2="1"><stop offset="0" stop-color="var(--art-vessel-deep, #1f422e)"/><stop offset=".3" stop-color="var(--art-vessel-hi, #447a5b)"/><stop offset=".7" stop-color="var(--art-vessel, #2f5d43)"/><stop offset="1" stop-color="var(--art-vessel-deep, #1f422e)"/></linearGradient>' +
   '</defs>';
 
 const shadow = (cx: number, cy: number, rx: number, ry: number) => el(cx, cy, rx, ry, 'url(#§s)');
