@@ -7,6 +7,7 @@ describe('normalizeUrl', () => {
       'https://www.chefkoch.de/rezepte/123/Kaiserschmarrn.html',
     );
     expect(normalizeUrl('https://www.instagram.com/reel/C1abc/?igsh=MWx0dHk=')).toBe('https://www.instagram.com/reel/C1abc');
+    expect(normalizeUrl('https://www.instagram.com/reel/DRgnG6oCLyj/?dmpr=MWV5OWtzejJxbzBjYQ==&ig_rid=123')).toBe('https://www.instagram.com/reel/DRgnG6oCLyj');
     expect(normalizeUrl('https://open.example.com/p?id=5&si=xyz')).toBe('https://open.example.com/p?id=5');
     expect(normalizeUrl('https://youtu.be/abc123?si=Qw&feature=shared&t=10')).toBe('https://youtu.be/abc123?t=10');
     expect(normalizeUrl('https://example.com/')).toBe('https://example.com');
