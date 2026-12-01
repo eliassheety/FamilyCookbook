@@ -394,11 +394,11 @@ textarea:focus {
   box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
 }
 
-/* Prevent clipped placeholders on 768px tablet ingredient rows and Settings inline device form. */
+/* Follow PR #2's container query (narrow next to source photos, spacious on 768px tablets, 1-row on ≥720px). */
 .ing-grid {
   gap: 8px;
 }
-@media (min-width: 700px) and (max-width: 899px) {
+@container ing-rows (min-width: 640px) and (max-width: 719px) {
   .ing-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas:
@@ -407,9 +407,9 @@ textarea:focus {
       'note actions';
   }
 }
-@media (min-width: 900px) {
+@container ing-rows (min-width: 720px) {
   .ing-grid {
-    grid-template-columns: minmax(6.5rem, 0.55fr) minmax(6.5rem, 0.55fr) 1.5fr minmax(7rem, 1fr) auto;
+    grid-template-columns: 7.25rem 7.25rem minmax(0, 1.6fr) minmax(6.5rem, 1fr) auto;
     grid-template-areas: 'amount unit name note actions';
   }
 }
@@ -776,4 +776,101 @@ textarea:focus {
 
 .lightbox {
   background: #131a15;
+}
+
+/* ───────────── Private Recipes, Multi-Recipe Drafts & Nutrition (PR #2) ───────────── */
+
+.badge-private {
+  background: var(--ink);
+  color: var(--surface);
+  border: 1.5px solid var(--surface);
+  font-variation-settings: normal;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgb(27 38 30 / 0.22);
+}
+
+.callout-private {
+  background: var(--surface-2);
+  border: 1.5px dashed var(--ink-muted);
+  border-radius: var(--r-md);
+}
+
+.chip-private {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--ink);
+}
+
+.visibility-choice .choice-row,
+.toggle-row {
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--r-md);
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.visibility-choice .choice-row.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.multi-item {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.multi-item.is-saved {
+  background: var(--surface-2);
+}
+.multi-num {
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variation-settings: normal;
+}
+
+.nutrition-view {
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  padding: 6px 16px;
+}
+.nutrition-edit > summary,
+.nutrition-view .summary-text strong,
+.nutrition-table thead th,
+.nutrition-table tbody th,
+.summary-text small {
+  font-variation-settings: normal;
+}
+.nutrition-edit > summary {
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 600;
+}
+.nutrition-view .summary-text strong {
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-weight: 600;
+}
+[lang='ar'] .nutrition-edit > summary,
+[dir='rtl'] .nutrition-edit > summary,
+[lang='ar'] .nutrition-view .summary-text strong,
+[dir='rtl'] .nutrition-view .summary-text strong {
+  font-weight: 700;
+  line-height: 1.5;
+}
+.nutrition-table thead th {
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.nutrition-table tbody th {
+  font-weight: 500;
+}
+.nutrition-table tr.is-sub th {
+  font-weight: 400;
+}
+.nutrition-item-list li.is-unsure {
+  background: var(--highlight-soft);
 }
