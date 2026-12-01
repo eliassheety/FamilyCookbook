@@ -18,7 +18,7 @@ export type MailData =
 
 type Copy = { subject: string; lines: string[]; button?: string };
 
-const APP = { de: 'Familienkochbuch', en: 'Family Cookbook', ar: 'كتاب طبخ العيلة' } as const;
+const APP = { de: 'Family Cookbook', en: 'Family Cookbook', ar: 'Family Cookbook' } as const;
 
 function copy(lang: Lang, d: MailData): Copy {
   switch (d.kind) {

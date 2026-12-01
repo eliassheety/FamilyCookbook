@@ -1,7 +1,7 @@
 import { defineLocale } from './define';
 
 export default defineLocale({
-  app: { name: 'كتاب طبخ العيلة', loading: 'عم يحمّل…', offline: 'بدون إنترنت – عم نعرض الوصفات المحفوظة', retry: 'جرّب مرة تانية', updated: 'تم تحديث التطبيق' },
+  app: { name: 'Family Cookbook', loading: 'عم يحمّل…', offline: 'بدون إنترنت – عم نعرض الوصفات المحفوظة', retry: 'جرّب مرة تانية', updated: 'تم تحديث التطبيق' },
   nav: { settingsShort: 'الإعدادات', home: 'الوصفات', collections: 'كتبي', add: 'إضافة', drafts: 'المسودات', settings: 'الإعدادات', admin: 'الإدارة', main: 'التنقل الرئيسي' },
   common: {
     save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', edit: 'تعديل', close: 'إغلاق', back: 'رجوع', done: 'تم', add: 'إضافة',
@@ -125,17 +125,17 @@ export default defineLocale({
     title: 'الإعدادات', language: 'اللغة', account: 'الحساب', signedInAs: 'داخل بـ {{email}}', role: { admin: 'مسؤول', member: 'عضو' },
     invite: 'ادعِ حدا', inviteBody: 'المسؤولين بيوافقوا على كل عضو جديد. بعد الموافقة بيوصله إيميل دعوة.',
     inviteEmail: 'إيميل Google تبعه', inviteName: 'الاسم', inviteNote: 'ملاحظة للمسؤولين', inviteSend: 'ابعت الطلب', inviteSent: 'انبعت الطلب للمسؤولين.',
-    iphone: 'زر المشاركة عالآيفون', iphoneBody: 'زيد «Ins Familienkochbuch» على قائمة المشاركة بالآيفون. الروابط والنصوص والصور بتوصل عالمسودات.',
+    iphone: 'زر المشاركة عالآيفون', iphoneBody: 'زيد «Family Cookbook» على قائمة المشاركة بالآيفون. الروابط والنصوص والصور بتوصل عالمسودات.',
     tokenLabel: 'اسم الجهاز', tokenLabelPlaceholder: 'مثلاً آيفون {{name}}', createToken: 'أنشئ مفتاح', tokenOnce: 'انسخ المفتاح هلّق – ما رح يبيّن غير مرة وحدة.',
     getShortcut: 'نزّل الاختصار', tokens: 'الأجهزة المربوطة', noTokens: 'لسّا ما في أجهزة.', revoke: 'افصل', revoked: 'مفصول',
     revokeConfirm: 'بدّك تفصل هالجهاز؟ الاختصار رح يوقف.', lastUsed: 'آخر استعمال {{date}}', neverUsed: 'ما استُعمل',
     manualSteps: [
-      'افتح تطبيق الاختصارات (Shortcuts) واعمل اختصار جديد اسمه «Ins Familienkochbuch».',
+      'افتح تطبيق الاختصارات (Shortcuts) واعمل اختصار جديد اسمه «Family Cookbook».',
       'شغّل «إظهار في ورقة المشاركة» واقبل الروابط والنصوص والصور.',
       'زيد «الحصول على محتويات URL»: الطريقة POST، والرابط {{url}}.',
       'زيد ترويسة Authorization بقيمة «Bearer » وبعدها مفتاحك.',
       'جسم الطلب JSON: url = مدخل الاختصار (للروابط)، text = مدخل الاختصار (للنص)، images = الصور مشفّرة Base64.',
-      'شارك أي وصفة مع «Ins Familienkochbuch» – بتطلع بالمسودات.',
+      'شارك أي وصفة مع «Family Cookbook» – بتطلع بالمسودات.',
     ],
   },
   admin: {
