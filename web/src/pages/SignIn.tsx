@@ -27,7 +27,7 @@ export default function SignIn() {
   return (
     <div className="welcome">
       <div className="welcome-plate">
-        <img src="/icons/icon.svg" alt="" width={88} height={88} />
+        <img src="/icons/icon-192.png" alt="" width={88} height={88} />
         <h1 className="wordmark">{t('app.name')}</h1>
         <p className="welcome-tagline">{t('auth.tagline')}</p>
         <button

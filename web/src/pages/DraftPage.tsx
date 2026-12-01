@@ -147,7 +147,7 @@ export default function DraftPage() {
               <i />
               <i />
             </span>
-            <img src="/icons/icon.svg" alt="" width={120} height={120} />
+            <img src="/icons/icon-192.png" alt="" width={120} height={120} />
           </div>
           <h2>{t('draft.processingTitle')}</h2>
           <p>{stuck ? t('draft.stuck') : t('draft.processingBody')}</p>
