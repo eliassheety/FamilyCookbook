@@ -37,7 +37,9 @@ function IngredientRow({ ing, factor, locale, unitLang, checked, onToggle }: { i
       <button type="button" onClick={onToggle} aria-pressed={checked}>
         <span className="ing-qty">
           {/* numbers, fractions and ranges always read left to right ("1 ½", "2–3"), also in Arabic */}
-          {amt && <bdi dir="ltr">{amt}</bdi>} {amt && unitName(ing.unit, unitLang)}
+          {amt && <bdi dir="ltr">{amt}</bdi>}
+          {amt && ing.unit ? ' ' : ''}
+          {unitName(ing.unit, unitLang)}
         </span>
         <span className="ing-name">
           {ing.name}

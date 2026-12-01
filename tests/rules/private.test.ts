@@ -156,6 +156,9 @@ describe('private recipes: writing', () => {
     await assertSucceeds(updateDoc(doc(alice(), 'collections/col'), { recipeIds: arrayUnion('priv'), updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(bob(), 'collections/colBob'), { recipeIds: arrayUnion('priv'), updatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(bob(), 'collections/colBob'), { recipeIds: arrayUnion('fam'), updatedAt: serverTimestamp() }));
+    // Prepending/inserting a private recipe before an existing visible one must be refused (prefix check).
+    await assertFails(updateDoc(doc(bob(), 'collections/colBob'), { recipeIds: ['priv', 'fam'], updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(bob(), 'collections/colBob'), { recipeIds: arrayUnion('legacy'), updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(bob(), 'collections/colBob'), { recipeIds: ['fam', 'legacy', 'priv'], updatedAt: serverTimestamp() })); // bulk add refused
     await assertSucceeds(updateDoc(doc(bob(), 'collections/colBob'), { recipeIds: [], name: 'Leer', updatedAt: serverTimestamp() })); // removing is fine
     await assertFails(addDoc(collection(bob(), 'collections'), { ownerUid: 'bob', name: 'x', recipeIds: ['priv'], sharedWith: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
@@ -172,6 +175,19 @@ describe('private recipes: storage', () => {
     }
     await assertSucceeds(getBytes(ref(st('bob', 'bob@fam.at'), 'recipes/fam/main.jpg')));
     await assertSucceeds(getBytes(ref(st('alice', 'alice@fam.at'), 'recipes/legacy/original/0.jpg')));
+  });
+  it('orphaned files of a missing/deleted recipe fail closed (no read or comment upload)', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const s = ctx.storage();
+      await uploadBytes(ref(s, 'recipes/gone/main.jpg'), JPEG, img);
+      await uploadBytes(ref(s, 'recipes/gone/original/0.jpg'), JPEG, img);
+      await uploadBytes(ref(s, 'comments/gone/c1/0.jpg'), JPEG, img);
+    });
+    for (const p of ['recipes/gone/main.jpg', 'recipes/gone/original/0.jpg', 'comments/gone/c1/0.jpg']) {
+      await assertFails(getBytes(ref(st('bob', 'bob@fam.at'), p)));
+      await assertFails(getBytes(ref(st('admin', 'admin@fam.at'), p)));
+    }
+    await assertFails(uploadBytes(ref(st('bob', 'bob@fam.at'), 'comments/gone/c2/0.jpg'), JPEG, img));
   });
   it('import uploads are readable by their owner only', async () => {
     await assertSucceeds(getBytes(ref(st('alice', 'alice@fam.at'), 'uploads/alice/d1/0.jpg')));
@@ -203,6 +219,16 @@ describe('nutrition and import hints', () => {
     perServing: { kcal: 512, protein: 14.5, carbs: 80, sugar: 2.1, fat: 12, saturatedFat: 2, fiber: 3.2, salt: 1.25 },
     source: 'ai', servings: 4, confidence: 'medium', updatedAt: serverTimestamp(), ...extra,
   });
+  it('creating a recipe from a draft with full nutrition and 120 ingredients stays within the rules expression budget', async () => {
+    const bigIngredients = Array.from({ length: 120 }, (_, i) => ({ amount: i + 1, unit: 'g', name: `Zutat ${i + 1}` }));
+    const r = {
+      ...clientRecipe('alice', 'private', 'dMulti'),
+      text: { original: { title: 'Großes Rezept', description: 'Viel', ingredients: bigIngredients, steps: ['Mischen', 'Backen'], notes: '' } },
+      nutrition: nutrition(),
+    };
+    await assertSucceeds(setDoc(doc(alice(), 'recipes/dMulti'), r));
+    await assertSucceeds(updateDoc(doc(alice(), 'recipes/dMulti'), { visibility: 'family', publishedAt: serverTimestamp(), nutrition: nutrition({ source: 'manual' }), updatedAt: serverTimestamp() }));
+  });
   it('author stores nutrition per serving; shape is validated', async () => {
     await assertSucceeds(updateDoc(doc(alice(), 'recipes/fam'), { nutrition: nutrition(), updatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(alice(), 'recipes/fam'), { nutrition: nutrition({ source: 'manual', perServing: { kcal: 400, protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fiber: null, salt: null } }), updatedAt: serverTimestamp() }));
@@ -214,12 +240,18 @@ describe('nutrition and import hints', () => {
     await assertFails(updateDoc(doc(alice(), 'recipes/fam'), { nutrition: nutrition({ hack: true }), updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(bob(), 'recipes/fam'), { nutrition: nutrition(), updatedAt: serverTimestamp() }));
   });
-  it('drafts accept an optional recipe name and note', async () => {
-    const d = { ownerUid: 'bob', status: 'processing', via: 'photo', input: { imagePaths: [], name: 'Omas Pizzateig', note: 'nur das linke Rezept' }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+  it('drafts accept an optional recipe name and note, and restrict imagePaths to own uploads/', async () => {
+    const d = { ownerUid: 'bob', status: 'processing', via: 'photo', input: { imagePaths: ['uploads/bob/n1/0.jpg', 'uploads/bob/n1/1.heic'], name: 'Omas Pizzateig', note: 'nur das linke Rezept' }, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
     await assertSucceeds(setDoc(doc(bob(), 'drafts/n1'), d));
     await assertFails(setDoc(doc(bob(), 'drafts/n2'), { ...d, input: { name: 'x'.repeat(201) } }));
     await assertFails(setDoc(doc(bob(), 'drafts/n3'), { ...d, input: { note: 'x'.repeat(501) } }));
     await assertFails(setDoc(doc(bob(), 'drafts/n4'), { ...d, input: { hint: 'x' } }));
+    // IDOR prevention: cannot reference another member's uploads or any recipe original photo.
+    await assertFails(setDoc(doc(bob(), 'drafts/idor1'), { ...d, input: { imagePaths: ['recipes/priv/original/0.jpg'] } }));
+    await assertFails(setDoc(doc(bob(), 'drafts/idor2'), { ...d, input: { imagePaths: ['uploads/alice/d1/0.jpg'] } }));
+    await assertFails(setDoc(doc(bob(), 'drafts/idor3'), { ...d, input: { imagePaths: ['uploads/bob/../alice/0.jpg'] } }));
+    await assertFails(setDoc(doc(bob(), 'drafts/idor4'), { ...d, input: { imagePaths: ['uploads/bob/d1/..'] } }));
+    await assertFails(updateDoc(doc(bob(), 'drafts/n1'), { input: { imagePaths: ['recipes/priv/original/0.jpg'] }, updatedAt: serverTimestamp() }));
   });
 });
 

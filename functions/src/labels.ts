@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions';
 import { ANTHROPIC_API_KEY } from './lib/config';
 import { db, FieldValue } from './lib/firebase';
 import { requireAdmin, reqBool, reqDocId } from './lib/auth';
-import { mapLimit } from './lib/util';
+import { isPrivate, mapLimit } from './lib/util';
 import { assignLabels } from './ai';
 import { DEFAULT_LABELS } from '@shared/labels.seed';
 import type { Label, Recipe } from '@shared/types';
@@ -45,10 +45,11 @@ export const decideLabel = onCall(
     if (label.status !== 'active') await ref.update({ status: 'active' });
     label.status = 'active';
 
-    // Backfill over non-deleted recipes that don't have it and never had it removed.
-    const recipes = await db.collection('recipes').select('text', 'source', 'labels', 'removedLabels', 'deletedAt').get();
+    // Backfill over non-deleted family recipes that don't have it and never had it removed (never touch private recipes).
+    const recipes = await db.collection('recipes').select('text', 'source', 'labels', 'removedLabels', 'deletedAt', 'visibility').get();
     const candidates = recipes.docs
       .filter((r) => !r.get('deletedAt'))
+      .filter((r) => !isPrivate({ visibility: r.get('visibility') }))
       .filter((r) => !((r.get('labels') as string[] | undefined) ?? []).includes(labelId))
       .filter((r) => !((r.get('removedLabels') as string[] | undefined) ?? []).includes(labelId))
       .slice(0, BACKFILL_CAP);

@@ -14,8 +14,22 @@ describe('amount input (editor)', () => {
     expect(parseAmountInput('1½')).toEqual({ amount: 1.5, amountMax: null });
     expect(parseAmountInput('1/4')).toEqual({ amount: 0.25, amountMax: null });
     expect(parseAmountInput('2-3')).toEqual({ amount: 2, amountMax: 3 });
+    expect(parseAmountInput('1-1/2')).toEqual({ amount: 1.5, amountMax: null });
+    expect(parseAmountInput('1-1/2 - 2')).toEqual({ amount: 1.5, amountMax: 2 });
+    expect(parseAmountInput('1/2-3/4')).toEqual({ amount: 0.5, amountMax: 0.75 });
+    expect(parseAmountInput('٢ ل ٣')).toEqual({ amount: 2, amountMax: 3 });
+    expect(parseAmountInput('٢ لـ٣')).toEqual({ amount: 2, amountMax: 3 });
+    expect(parseAmountInput('٢ لـ ٣')).toEqual({ amount: 2, amountMax: 3 });
+    expect(parseAmountInput('٢ إلى ٣')).toEqual({ amount: 2, amountMax: 3 });
+    expect(parseAmountInput('٢ الى ٣')).toEqual({ amount: 2, amountMax: 3 });
     expect(parseAmountInput('')).toEqual({ amount: null, amountMax: null });
     expect(parseAmountInput('etwas')).toBe('invalid');
+    expect(parseAmountInput('-2')).toBe('invalid');
+    expect(parseAmountInput('2-')).toBe('invalid');
+    expect(parseAmountInput('2--3')).toBe('invalid');
+    expect(parseAmountInput('1-2-3')).toBe('invalid');
+    expect(parseAmountInput('½1')).toBe('invalid');
+    expect(parseAmountInput('1½2')).toBe('invalid');
   });
   it('what the field shows after parsing can be parsed again (round trip in every locale)', () => {
     for (const locale of ['de-AT', 'en-GB', 'ar-LB-u-nu-latn']) {

@@ -70,11 +70,11 @@ export const purgeTrash = onSchedule(
     const recipes = await db.collection('recipes').where('deletedAt', '<', cutoff).limit(200).get();
     for (const r of recipes.docs) {
       const id = r.id;
+      await bucket().deleteFiles({ prefix: `recipes/${id}/` }).catch(() => undefined);
+      await bucket().deleteFiles({ prefix: `comments/${id}/` }).catch(() => undefined);
       await db.recursiveDelete(r.ref); // recipe + versions + comments
       const sugg = await db.collection('suggestions').where('recipeId', '==', id).get();
       await Promise.all(sugg.docs.map((s) => s.ref.delete()));
-      await bucket().deleteFiles({ prefix: `recipes/${id}/` }).catch(() => undefined);
-      await bucket().deleteFiles({ prefix: `comments/${id}/` }).catch(() => undefined);
     }
     // Old finished drafts and their uploaded photos (recipes keep their own copies).
     const drafts = await db
@@ -128,7 +128,21 @@ export async function backfillVisibility(): Promise<number> {
   const todo = snap.docs.filter((d) => d.get('visibility') !== 'family' && d.get('visibility') !== 'private');
   if (!todo.length) return 0;
   const writer = db.bulkWriter();
-  for (const d of todo) writer.update(d.ref, { visibility: 'family', updatedBy: 'system' });
+  let updated = 0;
+  writer.onWriteError((err) => {
+    if (err.failedAttempts < 3) return true;
+    logger.warn('Visibility backfill write failed', { path: err.documentRef.path, error: err.message });
+    return false;
+  });
+  const writes = todo.map((d) =>
+    writer
+      .update(d.ref, { visibility: 'family', updatedBy: 'system' })
+      .then(() => {
+        updated++;
+      })
+      .catch(() => undefined),
+  );
+  await Promise.all(writes);
   await writer.close();
-  return todo.length;
+  return updated;
 }

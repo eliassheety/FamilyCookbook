@@ -22,17 +22,16 @@ service firebase.storage {
     }
     function recipePath(recipeId) { return /databases/(default)/documents/recipes/$(recipeId); }
     // Private ("try first") recipes: their files are visible to the author only — not even to admins.
-    function isPrivateRecipe(recipeId) {
+    // Fail-closed: if the recipe document does not exist (e.g. deleted/purged), deny access.
+    function canSeeRecipeFiles(recipeId) {
       return firestore.exists(recipePath(recipeId))
-        && firestore.get(recipePath(recipeId)).data.get('visibility', 'family') == 'private';
+        && (firestore.get(recipePath(recipeId)).data.get('visibility', 'family') != 'private'
+            || firestore.get(recipePath(recipeId)).data.addedBy == request.auth.uid);
     }
-    function isRecipeAuthor(recipeId) {
-      return firestore.exists(recipePath(recipeId))
-        && firestore.get(recipePath(recipeId)).data.addedBy == request.auth.uid;
-    }
-    function canSeeRecipeFiles(recipeId) { return !isPrivateRecipe(recipeId) || isRecipeAuthor(recipeId); }
     function isRecipeAuthorOrAdmin(recipeId) {
-      return isRecipeAuthor(recipeId) || (isAdmin() && !isPrivateRecipe(recipeId));
+      return firestore.exists(recipePath(recipeId))
+        && (firestore.get(recipePath(recipeId)).data.addedBy == request.auth.uid
+            || (isAdmin() && firestore.get(recipePath(recipeId)).data.get('visibility', 'family') != 'private'));
     }
     function commentPath(recipeId, commentId) {
       return /databases/(default)/documents/recipes/$(recipeId)/comments/$(commentId);

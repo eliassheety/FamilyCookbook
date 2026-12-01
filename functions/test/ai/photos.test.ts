@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { normalizeImage, perImageBudget, isHeifFamily } from '../../src/lib/aiImage';
+import { NotAnImageError } from '../../src/lib/images';
+import { isAllowedDraftImagePath } from '../../src/drafts';
 import { extractRecipe } from '../../src/ai/extract';
 import { callModel, jsonCandidates, parseJsonFromText, requireToolInput, toolInput } from '../../src/ai/client';
 import { detectImageType } from '../../src/lib/util';
@@ -33,7 +35,7 @@ describe('server-side photo normalisation (before Claude)', () => {
     const out = await normalizeImage(big, { maxB64: 400_000 });
     expect(Math.ceil(out.data.length / 3) * 4).toBeLessThanOrEqual(400_000);
   });
-  it('HEIC goes through libheif when sharp cannot read it', async () => {
+  it('HEIC goes through libheif when sharp cannot read it (directly raw RGBA → JPEG)', async () => {
     const fakeHeic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(32)]);
     expect(isHeifFamily(fakeHeic)).toBe(true);
     expect(detectImageType(fakeHeic)?.mediaType).toBe('image/heic');
@@ -43,9 +45,17 @@ describe('server-side photo normalisation (before Claude)', () => {
     });
     expect(called).toBe(1);
     expect(isJpeg(out.data)).toBe(true);
+    const meta = await sharp(out.data).metadata();
+    expect([meta.width, meta.height]).toEqual([40, 20]);
+  });
+  it('corrupt or oversized HEIC throws NotAnImageError', async () => {
+    const fakeHeic = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(32)]);
+    await expect(normalizeImage(fakeHeic, { decodeHeic: async () => { throw new Error('corrupt heic'); } })).rejects.toBeInstanceOf(NotAnImageError);
+    await expect(normalizeImage(fakeHeic, { decodeHeic: async () => ({ width: 10000, height: 10000, data: new Uint8ClampedArray(4) }) })).rejects.toBeInstanceOf(NotAnImageError);
+    await expect(normalizeImage(fakeHeic, { decodeHeic: async () => ({ width: 40, height: 20, data: new Uint8ClampedArray(10) }) })).rejects.toBeInstanceOf(NotAnImageError);
   });
   it('garbage is an error (not silently skipped)', async () => {
-    await expect(normalizeImage(Buffer.from('not an image at all'))).rejects.toThrow();
+    await expect(normalizeImage(Buffer.from('not an image at all'))).rejects.toBeInstanceOf(NotAnImageError);
   });
   it('10 photos stay well below the request limit together', () => {
     expect(perImageBudget(10) * 10).toBeLessThanOrEqual(20_000_000);
@@ -53,6 +63,19 @@ describe('server-side photo normalisation (before Claude)', () => {
   });
   it('AVIF is recognised', () => {
     expect(detectImageType(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypavif'), Buffer.alloc(8)]))?.mediaType).toBe('image/avif');
+  });
+});
+
+describe('draft image path allowlist (IDOR guard)', () => {
+  it('allows only uploads/{ownerUid}/{draftId}/{file}', () => {
+    expect(isAllowedDraftImagePath('alice', 'uploads/alice/d1/0.jpg')).toBe(true);
+    expect(isAllowedDraftImagePath('alice', 'uploads/alice/d1/1.heic')).toBe(true);
+    expect(isAllowedDraftImagePath('bob', 'recipes/priv/original/0.jpg')).toBe(false);
+    expect(isAllowedDraftImagePath('bob', 'uploads/alice/d1/0.jpg')).toBe(false);
+    expect(isAllowedDraftImagePath('bob', 'uploads/bob/../alice/0.jpg')).toBe(false);
+    expect(isAllowedDraftImagePath('bob', 'uploads/bob/d1/..')).toBe(false);
+    expect(isAllowedDraftImagePath('bob', 'uploads/bob/d1/sub/0.jpg')).toBe(false);
+    expect(isAllowedDraftImagePath('', 'uploads//d1/0.jpg')).toBe(false);
   });
 });
 

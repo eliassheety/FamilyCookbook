@@ -752,7 +752,7 @@ input[type='checkbox'] {
   font-size: 0.88rem;
   color: var(--ink-soft);
 }
-.shelf-note::before {
+.shelf-new .shelf-note::before {
   content: '';
   width: 10px;
   height: 10px;

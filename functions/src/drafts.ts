@@ -19,9 +19,16 @@ export const PIPELINE_DEADLINE_MS = 240_000;
 export const TIMEOUT_MESSAGE = 'Processing took too long — please try again, or enter the recipe manually.';
 const CATEGORIES: LabelCategory[] = ['type', 'cuisine', 'method', 'diet', 'occasion', 'effort', 'ingredient', 'other'];
 
-/** Loads an image for the AI — only from the draft owner's uploads or recipe originals. */
+/** True only for a safe path inside the user's own import uploads (`uploads/{ownerUid}/{draftId}/{file}`). */
+export function isAllowedDraftImagePath(ownerUid: string, path: string): boolean {
+  if (!ownerUid || typeof path !== 'string' || !path || path.length > 500) return false;
+  const seg = path.split('/');
+  return seg.length === 4 && seg[0] === 'uploads' && seg[1] === ownerUid && seg[2].length > 0 && seg[2] !== '..' && seg[3].length > 0 && seg[3] !== '..';
+}
+
+/** Loads an image for the AI — only from the draft owner's own uploads. */
 export async function loadImageFor(ownerUid: string, path: string): Promise<{ data: Buffer; mediaType: string }> {
-  if (path.includes('..') || !(path.startsWith(`uploads/${ownerUid}/`) || /^recipes\/[^/]+\/original\//.test(path))) {
+  if (!isAllowedDraftImagePath(ownerUid, path)) {
     throw new Error(`Image path not allowed: ${path}`);
   }
   const file = bucket().file(path);
@@ -116,7 +123,7 @@ async function runPipeline(ref: DocumentReference, draft: Draft): Promise<void> 
   const titles = texts.flatMap((t) => [t.original?.title, t.de?.title, t.en?.title, t.ar?.title]).filter((x): x is string => !!x);
   const possibleDuplicates = findDuplicates(titles, result.source?.url ?? draft.input?.url, await duplicateCandidates(draft.ownerUid));
 
-  await writeProposedLabels(result);
+  if (draft.visibility !== 'private') await writeProposedLabels(result);
 
   await db.runTransaction(async (tx) => {
     const cur = await tx.get(ref);

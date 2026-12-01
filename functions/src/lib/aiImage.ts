@@ -1,7 +1,7 @@
 // Every photo is normalised server-side before it goes to Claude or into Storage from the iPhone endpoint:
 // any format (JPEG, PNG, WebP, GIF, AVIF, HEIC/HEIF from iPhones) → EXIF-rotated, downsized JPEG.
 // Nothing is dropped for being too big — it is shrunk until it fits the per-image budget.
-import { NotAnImageError, resizeToJpeg, type ResizeOptions } from './images';
+import { MAX_INPUT_PIXELS, NotAnImageError, resizeOptionsFor, resizeToJpeg, type ResizeOptions } from './images';
 
 /** What Claude gets: ~1600 px long edge is plenty for handwriting; JPEG ~82. */
 export const AI_IMAGE: ResizeOptions = { maxEdge: 1600, quality: 82 };
@@ -34,13 +34,32 @@ async function toJpeg(input: Buffer, o: ResizeOptions, decodeHeic: HeicDecoder):
     return (await resizeToJpeg(input, o)).data;
   } catch (e) {
     if (!isHeifFamily(input)) throw e;
-    // HEIC: decode to raw RGBA with libheif, then let sharp rotate/resize/encode.
+    // HEIC: decode to raw RGBA with libheif (libheif applies HEIF orientation), then resize & encode directly to JPEG.
     const { default: sharp } = await import('sharp');
-    const img = await decodeHeic(input);
-    const raw = await sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength), { raw: { width: img.width, height: img.height, channels: 4 } })
-      .png()
-      .toBuffer();
-    return (await resizeToJpeg(raw, o)).data;
+    let img: { width: number; height: number; data: Uint8ClampedArray | Buffer };
+    try {
+      img = await decodeHeic(input);
+    } catch (heicErr) {
+      throw new NotAnImageError(String((heicErr as Error)?.message ?? heicErr));
+    }
+    if (!Number.isInteger(img.width) || !Number.isInteger(img.height) || img.width <= 0 || img.height <= 0 || img.width * img.height > MAX_INPUT_PIXELS) {
+      throw new NotAnImageError(`Invalid HEIC dimensions: ${img.width}x${img.height}`);
+    }
+    if (img.data.byteLength < img.width * img.height * 4) {
+      throw new NotAnImageError('Truncated HEIC pixel buffer');
+    }
+    try {
+      return await sharp(Buffer.from(img.data.buffer, img.data.byteOffset, img.data.byteLength), {
+        raw: { width: img.width, height: img.height, channels: 4 },
+        limitInputPixels: MAX_INPUT_PIXELS,
+      })
+        .resize(resizeOptionsFor(o))
+        .flatten({ background: '#ffffff' })
+        .jpeg({ quality: o.quality, mozjpeg: true })
+        .toBuffer();
+    } catch (sharpErr) {
+      throw new NotAnImageError(String((sharpErr as Error)?.message ?? sharpErr));
+    }
   }
 }
 

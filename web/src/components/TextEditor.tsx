@@ -34,7 +34,7 @@ function AmountInput({ ing, lang, onCommit }: { ing: Ingredient; lang: Lang; onC
         className="ing-amount"
         dir="ltr"
         type="text"
-        inputMode="decimal"
+        inputMode="text"
         autoComplete="off"
         data-fit
         aria-label={t('edit.amount')}
@@ -51,7 +51,7 @@ function AmountInput({ ing, lang, onCommit }: { ing: Ingredient; lang: Lang; onC
         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())}
       />
       {invalid && (
-        <small id={errId} className="field-error ing-error" role="alert">
+        <small id={errId} className="field-error ing-error" role="alert" dir="auto">
           {t('edit.amountInvalid')}
         </small>
       )}

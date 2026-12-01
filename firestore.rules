@@ -24,10 +24,22 @@ service cloud.firestore {
     function changedKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function unchanged(k) { return !(k in changedKeys()); }
 
-    function optString(d, k, max) { return !(k in d) || (d[k] is string && d[k].size() <= max); }
-    function optStringOrNull(d, k, max) { return !(k in d) || d[k] == null || (d[k] is string && d[k].size() <= max); }
-    function optNumOrNull(d, k) { return !(k in d) || d[k] == null || ((d[k] is int || d[k] is float) && d[k] >= 0 && d[k] < 100000); }
-    function optList(d, k, max) { return !(k in d) || (d[k] is list && d[k].size() <= max); }
+    function optString(d, k, max) {
+      let v = d.get(k, '');
+      return v is string && v.size() <= max;
+    }
+    function optStringOrNull(d, k, max) {
+      let v = d.get(k, null);
+      return v == null || (v is string && v.size() <= max);
+    }
+    function optNumOrNull(d, k) {
+      let v = d.get(k, null);
+      return v == null || (v is number && v >= 0 && v < 100000);
+    }
+    function optList(d, k, max) {
+      let v = d.get(k, []);
+      return v is list && v.size() <= max;
+    }
     function isLang(v) { return v in ['de', 'en', 'ar']; }
 
     // ───────────── members (whitelist; written by functions only) ─────────────
@@ -91,23 +103,27 @@ service cloud.firestore {
     function recipeVisibleOrMissing(id) { return !exists(recipePath(id)) || canSeeRecipeData(get(recipePath(id)).data); }
     function isFamilyRecipe(id) { return exists(recipePath(id)) && visibilityOf(get(recipePath(id)).data) != 'private'; }
 
-    // Kept small: rules have a per-request expression budget, and a recipe update already uses much of it.
-    function optNutrient(m, k) { return m.get(k, 0) == null || (m.get(k, 0) is number && m.get(k, 0) >= 0); }
+    // Kept small: rules have a per-request expression budget (1000), so avoid repeating map lookups.
+    function optNutrient(m, k) {
+      let v = m.get(k, 0);
+      return v == null || (v is number && v >= 0);
+    }
     function validNutrition(d) {
-      return !('nutrition' in d) || d.nutrition == null || (
-        d.nutrition is map
-        && d.nutrition.keys().hasOnly(['perServing', 'source', 'servings', 'confidence', 'updatedAt'])
-        && d.nutrition.keys().hasAll(['perServing', 'source', 'updatedAt'])
-        && d.nutrition.source in ['ai', 'manual']
-        && (!('confidence' in d.nutrition) || d.nutrition.confidence == null || d.nutrition.confidence in ['low', 'medium', 'high'])
-        && optNumOrNull(d.nutrition, 'servings')
-        && d.nutrition.updatedAt is timestamp
-        && d.nutrition.perServing is map
-        && d.nutrition.perServing.keys().hasOnly(['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fiber', 'salt'])
-        && optNutrient(d.nutrition.perServing, 'kcal') && optNutrient(d.nutrition.perServing, 'protein')
-        && optNutrient(d.nutrition.perServing, 'carbs') && optNutrient(d.nutrition.perServing, 'sugar')
-        && optNutrient(d.nutrition.perServing, 'fat') && optNutrient(d.nutrition.perServing, 'saturatedFat')
-        && optNutrient(d.nutrition.perServing, 'fiber') && optNutrient(d.nutrition.perServing, 'salt'));
+      let n = d.get('nutrition', null);
+      return n == null || (
+        n is map
+        && n.keys().hasOnly(['perServing', 'source', 'servings', 'confidence', 'updatedAt'])
+        && n.keys().hasAll(['perServing', 'source', 'updatedAt'])
+        && n.source in ['ai', 'manual']
+        && n.get('confidence', null) in [null, 'low', 'medium', 'high']
+        && optNumOrNull(n, 'servings')
+        && n.updatedAt is timestamp
+        && n.perServing is map
+        && n.perServing.keys().hasOnly(['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fiber', 'salt'])
+        && optNutrient(n.perServing, 'kcal') && optNutrient(n.perServing, 'protein')
+        && optNutrient(n.perServing, 'carbs') && optNutrient(n.perServing, 'sugar')
+        && optNutrient(n.perServing, 'fat') && optNutrient(n.perServing, 'saturatedFat')
+        && optNutrient(n.perServing, 'fiber') && optNutrient(n.perServing, 'salt'));
     }
     function validRecipeBase(d) {
       return d.keys().hasOnly(recipeKeys())
@@ -123,23 +139,48 @@ service cloud.firestore {
         && optList(d, 'originalImages', 20) && optList(d, 'flags', 200)
         && optStringOrNull(d, 'mainImage', 500)
         && optString(d, 'draftId', 100)
-        && (!('visibility' in d) || d.visibility in ['family', 'private']);
+        && d.get('visibility', 'family') in ['family', 'private'];
     }
     function validRecipe(d) { return validRecipeBase(d) && validNutrition(d); }
+    function recipeCreateOk(recipeId, d) {
+      return validRecipe(d)
+        && d.addedBy == uid()
+        && d.createdAt == request.time
+        && d.updatedAt == request.time
+        // counters/version are initialised by functions (onRecipeCreated)
+        && d.get('commentCount', 0) == 0
+        && d.get('cookedCount', 0) == 0
+        && !('version' in d)
+        // card thumbnail is generated by functions (onRecipeCreated/onRecipeUpdated)
+        && d.get('thumbImage', null) == null
+        && d.get('thumbFor', null) == null
+        && d.get('deletedAt', null) == null
+        && d.get('deletedBy', null) == null
+        && d.get('updatedBy', uid()) == uid()
+        && d.get('publishedAt', null) == null
+        // Imported recipes reuse their draft's id (or "<draftId>-<n>"); only the draft owner may claim it.
+        && (!('draftId' in d) || (
+              d.draftId is string
+              && draftRecipeId(recipeId, d.draftId)
+              && exists(/databases/$(database)/documents/drafts/$(d.draftId))
+              && get(/databases/$(database)/documents/drafts/$(d.draftId)).data.ownerUid == uid()));
+    }
     function recipeUpdateOk(ck) {
+      let d = incoming();
+      let e = existing();
       return !ck.hasAny(['addedBy', 'addedByName', 'createdAt', 'commentCount', 'cookedCount', 'version', 'draftId', 'thumbImage', 'thumbFor'])
-        && incoming().updatedAt == request.time
-        && (!('updatedBy' in ck) || incoming().updatedBy == uid())
+        && d.updatedAt == request.time
+        && (!('updatedBy' in ck) || d.updatedBy == uid())
         && (!('deletedAt' in ck)
-            || (incoming().deletedAt == request.time && incoming().deletedBy == uid())
-            || (incoming().deletedAt == null && incoming().get('deletedBy', null) == null))
+            || (d.deletedAt == request.time && d.deletedBy == uid())
+            || (d.deletedAt == null && d.get('deletedBy', null) == null))
         && (!('deletedBy' in ck) || 'deletedAt' in ck)
-        && (!('nutrition' in ck) || validNutrition(incoming()))
+        && (!('nutrition' in ck) || validNutrition(d))
         // Visibility: unchanged, or the author shares a private recipe with the family (publishedAt = now).
         // A family recipe can never become private again (others may have commented, favorited, collected it).
-        && ((!('publishedAt' in ck) && visibilityOf(incoming()) == visibilityOf(existing()))
-            || (visibilityOf(existing()) == 'private' && existing().addedBy == uid()
-                && incoming().visibility == 'family' && incoming().publishedAt == request.time));
+        && ((!('publishedAt' in ck) && visibilityOf(d) == visibilityOf(e))
+            || (visibilityOf(e) == 'private' && e.addedBy == uid()
+                && d.visibility == 'family' && d.publishedAt == request.time));
     }
     // Admins may edit family recipes, never someone else's private one.
     function isRecipeAuthorOrAdmin() { return existing().addedBy == uid() || (isAdmin() && visibilityOf(existing()) != 'private'); }
@@ -154,28 +195,7 @@ service cloud.firestore {
       // Lists must be provably safe: family recipes (where visibility == 'family') or own recipes (where addedBy == me).
       allow list: if isMember() && (resource.data.visibility == 'family' || resource.data.addedBy == uid());
 
-      allow create: if isMember()
-        && validRecipe(incoming())
-        && incoming().addedBy == uid()
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        // counters/version are initialised by functions (onRecipeCreated)
-        && (!('commentCount' in incoming()) || incoming().commentCount == 0)
-        && (!('cookedCount' in incoming()) || incoming().cookedCount == 0)
-        && !('version' in incoming())
-        // card thumbnail is generated by functions (onRecipeCreated/onRecipeUpdated)
-        && (!('thumbImage' in incoming()) || incoming().thumbImage == null)
-        && (!('thumbFor' in incoming()) || incoming().thumbFor == null)
-        && (!('deletedAt' in incoming()) || incoming().deletedAt == null)
-        && (!('deletedBy' in incoming()) || incoming().deletedBy == null)
-        && (!('updatedBy' in incoming()) || incoming().updatedBy == uid())
-        && (!('publishedAt' in incoming()) || incoming().publishedAt == null)
-        // Imported recipes reuse their draft's id (or "<draftId>-<n>"); only the draft owner may claim it.
-        && (!('draftId' in incoming()) || (
-              incoming().draftId is string
-              && draftRecipeId(recipeId, incoming().draftId)
-              && exists(/databases/$(database)/documents/drafts/$(incoming().draftId))
-              && get(/databases/$(database)/documents/drafts/$(incoming().draftId)).data.ownerUid == uid()));
+      allow create: if isMember() && recipeCreateOk(recipeId, incoming());
 
       // Author or admin; everyone else proposes a suggestion. Counters/version only by functions.
       // (Written against the changed-keys set once — rules have a budget of 1000 expressions per request.)
@@ -270,10 +290,12 @@ service cloud.firestore {
     // Recipes are added one at a time (arrayUnion appends): the added recipe must be visible to the owner,
     // so a private recipe can only go into its author's own cookbooks.
     function recipesAddedOk() {
-      return existing().recipeIds.toSet().hasAll(incoming().recipeIds)
-        || (incoming().recipeIds.size() == existing().recipeIds.size() + 1
-            && incoming().recipeIds.toSet().hasAll(existing().recipeIds)
-            && canSeeRecipe(incoming().recipeIds[incoming().recipeIds.size() - 1]));
+      let old = existing().recipeIds;
+      let cur = incoming().recipeIds;
+      return old.toSet().hasAll(cur)
+        || (cur.size() == old.size() + 1
+            && (old.size() == 0 || cur[0 : old.size()] == old)
+            && canSeeRecipe(cur[old.size()]));
     }
     match /collections/{collectionId} {
       allow read: if isMember() && (existing().ownerUid == uid() || uid() in existing().sharedWith);
@@ -305,12 +327,29 @@ service cloud.firestore {
     }
 
     // ───────────── drafts (owner only) ─────────────
+    // Draft image paths must stay inside the owner's own uploads/{uid}/{draftId}/{file} folder (prevents reading others' recipe photos).
+    function validUploadPath(s) {
+      let seg = s.split('/');
+      return s.size() <= 500
+        && seg.size() == 4 && seg[0] == 'uploads' && seg[1] == uid()
+        && seg[2].size() > 0 && seg[2] != '..'
+        && seg[3].size() > 0 && seg[3] != '..';
+    }
+    function uploadPathAt(list, idx) {
+      return idx >= list.size() || (list[idx] is string && validUploadPath(list[idx]));
+    }
+    function validImagePaths(i) {
+      let p = i.get('imagePaths', []);
+      return p is list && p.size() <= 10
+        && uploadPathAt(p, 0) && uploadPathAt(p, 1) && uploadPathAt(p, 2) && uploadPathAt(p, 3) && uploadPathAt(p, 4)
+        && uploadPathAt(p, 5) && uploadPathAt(p, 6) && uploadPathAt(p, 7) && uploadPathAt(p, 8) && uploadPathAt(p, 9);
+    }
     function validInput(i) {
       return i is map
         && i.keys().hasOnly(['url', 'text', 'imagePaths', 'sourceName', 'name', 'note'])
         && optString(i, 'name', 200) && optString(i, 'note', 500)
         && optString(i, 'url', 2048) && optString(i, 'text', 50000)
-        && optString(i, 'sourceName', 200) && optList(i, 'imagePaths', 10);
+        && optString(i, 'sourceName', 200) && validImagePaths(i);
     }
     match /drafts/{draftId} {
       allow read: if isMember() && existing().ownerUid == uid();
