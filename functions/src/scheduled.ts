@@ -142,7 +142,7 @@ export async function backfillVisibility(): Promise<number> {
       })
       .catch(() => undefined),
   );
-  await Promise.all(writes);
   await writer.close();
+  await Promise.all(writes);
   return updated;
 }
