@@ -8,7 +8,7 @@ import { db } from '../firebase';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
 import { autoTranslateRecipe, missingTranslations, publishRecipe, savePrivateNote, setFavorite, trashRecipe, updateRecipe, uploadDisplayPhoto } from '../data/api';
-import { dirFor, iso, pickText } from '../lib/recipeText';
+import { availableRecipeLangs, dirFor, iso, pickRecipeLang, type RecipeLangChoice } from '../lib/recipeText';
 import { sourceKey } from '../lib/filter';
 import { formatIngredientAmount, servingsFactor } from '../lib/scale';
 import { aiErrorMessage } from '../lib/aiErrors';
@@ -192,7 +192,6 @@ export default function RecipeView() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
-  const locale = intlLocale(lang);
   const nav = useNavigate();
   const toast = useToast();
   const { recipeById, recipesLoaded, labelById, favoriteIds, personByUid } = useCookbook();
@@ -204,7 +203,7 @@ export default function RecipeView() {
   const mayDecide = !!recipe && (recipe.addedBy === user.uid || isAdmin);
   const openSuggestions = useOpenSuggestions(id, mayDecide);
 
-  const [showOriginal, setShowOriginal] = useState(false);
+  const [viewLang, setViewLang] = useState<RecipeLangChoice | null>(null);
   const [servings, setServings] = useState<number | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [lightbox, setLightbox] = useState<{ paths: string[]; i: number } | null>(null);
@@ -215,6 +214,10 @@ export default function RecipeView() {
   const [note, setNote] = useState<string | null>(null);
   const noteLoaded = useRef('');
   const mainInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setViewLang(null);
+  }, [id, lang]);
 
   useEffect(() => {
     if (recipe) markSeen(user.uid, id);
@@ -236,15 +239,17 @@ export default function RecipeView() {
   if (!recipe) return <NotFound text={t('recipe.notFound')} />;
   if (recipe.deletedAt && !isAdmin) return <NotFound text={t('recipe.inTrash')} />;
 
-  const { text, isOriginal } = pickText(recipe, lang, showOriginal);
-  const hasTranslation = !!recipe.text[lang]?.title && recipe.originalLanguage !== lang;
-  const textDir = isOriginal ? dirFor(recipe.originalLanguage) : dirFor(lang);
+  const choices = availableRecipeLangs(recipe);
+  const { choice, text, isOriginal, textLang } = pickRecipeLang(recipe, lang, viewLang);
+  const textDir = dirFor(textLang);
+  const htmlLang = textLang === 'de' || textLang === 'en' || textLang === 'ar' ? textLang : undefined;
   const base = recipe.servings ?? null;
   const wanted = servings ?? base ?? 0;
   const factor = servingsFactor(base, wanted);
   const isPrivate = recipe.visibility === 'private';
   const canEdit = recipe.addedBy === user.uid || (isAdmin && !isPrivate);
-  const unitLang: Lang = isOriginal ? (recipe.originalLanguage === 'de' || recipe.originalLanguage === 'en' || recipe.originalLanguage === 'ar' ? recipe.originalLanguage : lang) : lang;
+  const unitLang: Lang = htmlLang ?? lang;
+  const recipeLocale = intlLocale(unitLang);
   const fav = favoriteIds.has(id);
   const hero = recipe.mainImage ?? cookedPhotos[0] ?? recipe.originalImages[0] ?? null;
   const author = personByUid.get(recipe.addedBy)?.name ?? recipe.addedByName;
@@ -363,7 +368,7 @@ export default function RecipeView() {
         )}
         {canEdit && !recipe.deletedAt && <TranslateNow recipe={recipe} />}
         {canEdit && <SuggestionsPanel recipe={recipe} items={openSuggestions} focusId={focusSuggestion} />}
-        <header className="recipe-head" dir={textDir} lang={isOriginal ? (recipe.originalLanguage === 'other' ? undefined : recipe.originalLanguage) : lang}>
+        <header className="recipe-head" dir={textDir} lang={htmlLang}>
           <h1 className="recipe-title">{text.title}</h1>
           {text.description && <p className="recipe-desc">{text.description}</p>}
         </header>
@@ -405,11 +410,23 @@ export default function RecipeView() {
               <Icon name="pot" /> {t('recipe.cookedCount', { count: recipe.cookedCount })}
             </span>
           )}
-          {hasTranslation ? (
-            <button className={`btn btn-soft lang-toggle${isOriginal ? ' is-on' : ''}`} onClick={() => setShowOriginal((v) => !v)} aria-pressed={isOriginal}>
-              <Icon name="translate" />
-              {isOriginal ? t('recipe.showTranslation') : t('recipe.original', { lang: langName })}
-            </button>
+          {choices.length > 1 ? (
+            <div className="lang-switch compact recipe-lang" role="radiogroup" aria-label={t('settings.language')}>
+              <Icon name="translate" size={16} />
+              {choices.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  lang={c === 'original' ? undefined : c}
+                  aria-checked={choice === c}
+                  className={choice === c ? 'is-active' : ''}
+                  onClick={() => setViewLang(c)}
+                >
+                  {c === 'original' ? t('recipe.showOriginal') : c === 'ar' ? 'عربي' : c.toUpperCase()}
+                </button>
+              ))}
+            </div>
           ) : recipe.originalLanguage !== lang ? (
             <span className="fact">
               <Icon name="translate" /> {t('recipe.original', { lang: langName })}
@@ -436,7 +453,7 @@ export default function RecipeView() {
                 </div>
               ) : null}
             </div>
-            <div dir={textDir}>
+            <div dir={textDir} lang={htmlLang}>
               {groups.map((g, gi) => (
                 <div key={gi}>
                   {g.name && <h3 className="ing-group">{g.name}</h3>}
@@ -446,7 +463,7 @@ export default function RecipeView() {
                         key={i}
                         ing={ing}
                         factor={factor}
-                        locale={locale}
+                        locale={recipeLocale}
                         unitLang={unitLang}
                         checked={checked.has(`${i}`)}
                         onToggle={() =>
@@ -469,7 +486,7 @@ export default function RecipeView() {
 
           <section className="steps" aria-labelledby="steps-h">
             <h2 id="steps-h">{t('recipe.steps')}</h2>
-            <ol className="step-list" dir={textDir}>
+            <ol className="step-list" dir={textDir} lang={htmlLang}>
               {text.steps.map((s, i) => (
                 <li key={i}>
                   <span className="step-num" aria-hidden="true">
@@ -480,7 +497,7 @@ export default function RecipeView() {
               ))}
             </ol>
             {text.notes && (
-              <aside className="recipe-notes" dir={textDir}>
+              <aside className="recipe-notes" dir={textDir} lang={htmlLang}>
                 <h3>{t('recipe.notes')}</h3>
                 <p>{text.notes}</p>
               </aside>

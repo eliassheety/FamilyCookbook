@@ -14,6 +14,7 @@ import { FilterSheet, type FilterState } from '../components/FilterSheet';
 import { Empty, ErrorState, Spinner } from '../components/States';
 import { Icon } from '../components/Icon';
 import { DishArt } from '../components/DishArt';
+import { LANGS } from '../i18n';
 
 /** Below this many recipes the whole cookbook fits on one screen – no shelves, just the list. */
 const SHELF_MIN = 5;
@@ -21,7 +22,7 @@ const SHELF_MIN = 5;
 export default function Home() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const { user } = useMemberSession();
+  const { user, isAdmin, changeLanguage } = useMemberSession();
   const { recipes, recipesLoaded, draftsLoaded, labels, labelById, favoriteIds, openDrafts, personByUid, error } = useCookbook();
   const seen = useSeen(user.uid);
   const addedAgo = useAddedAgo();
@@ -102,7 +103,31 @@ export default function Home() {
   return (
     <div className="page home">
       <header className="home-hero">
-        <p className="home-greeting">{t('home.greeting')}</p>
+        <div className="home-bar">
+          <p className="home-greeting">{t('home.greeting')}</p>
+          <div className="home-bar-actions">
+            <div className="lang-switch compact" role="radiogroup" aria-label={t('settings.language')}>
+              {LANGS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  role="radio"
+                  lang={l}
+                  aria-checked={lang === l}
+                  className={lang === l ? 'is-active' : ''}
+                  onClick={() => void changeLanguage(l)}
+                >
+                  {l === 'ar' ? 'عربي' : l.toUpperCase()}
+                </button>
+              ))}
+            </div>
+            {isAdmin && (
+              <Link to="/settings" className="icon-btn" aria-label={t('nav.settings')} title={t('nav.settings')}>
+                <Icon name="gear" size={20} />
+              </Link>
+            )}
+          </div>
+        </div>
         <h1 className="wordmark">{t('app.name')}</h1>
         <div className="search" role="search">
           <Icon name="search" />
