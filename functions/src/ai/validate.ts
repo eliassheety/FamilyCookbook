@@ -2,6 +2,7 @@
 import type { ExtractedRecipe, ExtractionResult, Ingredient, LabelCategory, Lang, RecipeText, SourceLang, UncertainFlag } from '@shared/types';
 import type { LabelLike } from './types';
 import { parseAmount } from '@shared/amount';
+import { repairFlags } from '@shared/flags';
 import { normalizeUnit } from '@shared/units';
 
 export const LIMITS = {
@@ -225,11 +226,10 @@ function repairRecipe(r: Record<string, unknown>, labels: LabelLike[], extraLabe
 
   const labelIds = filterLabelIds([...(Array.isArray(r.labels) ? r.labels : []), ...extraLabels], labels);
 
-  const flags = (Array.isArray(r.flags) ? r.flags : [])
-    .map(asFlag)
-    .filter((f): f is UncertainFlag => !!f)
-    .filter((f, i, a) => a.findIndex((g) => g.field === f.field && g.text === f.text) === i)
-    .slice(0, LIMITS.flags);
+  const flags = repairFlags(
+    (Array.isArray(r.flags) ? r.flags : []).map(asFlag).filter((f): f is UncertainFlag => !!f),
+    original,
+  ).slice(0, LIMITS.flags);
 
   const prep = asInt(r.prepMinutes, 1, 10080);
   const cook = asInt(r.cookMinutes, 1, 10080);

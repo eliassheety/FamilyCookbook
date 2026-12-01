@@ -126,6 +126,8 @@ export function TextEditor({
   lang,
   flags = [],
   onResolveFlag,
+  onRowMove,
+  onRowRemove,
   unitLang,
 }: {
   value: RecipeText;
@@ -136,15 +138,38 @@ export function TextEditor({
   unitLang: Lang;
   flags?: UncertainFlag[];
   onResolveFlag?: (flag: UncertainFlag, replacement: string | null) => void;
+  onRowMove?: (list: 'ingredients' | 'steps', from: number, to: number) => void;
+  onRowRemove?: (list: 'ingredients' | 'steps', index: number) => void;
 }) {
   const { t } = useTranslation();
   const unitListId = `unit-list-${useId().replace(/:/g, '')}`;
   const flagsFor = (path: string) => flags.filter((f) => f.field === path);
-  const notes = (path: string) =>
+  const renderFlags = (list: UncertainFlag[]) =>
     onResolveFlag &&
-    flagsFor(path).map((f, k) => <FlagNote key={k} flag={f} onPick={(alt) => onResolveFlag(f, alt)} onKeep={() => onResolveFlag(f, null)} />);
+    list.map((f, k) => <FlagNote key={`${f.field}:${f.text}:${k}`} flag={f} onPick={(alt) => onResolveFlag(f, alt)} onKeep={() => onResolveFlag(f, null)} />);
+  const notes = (path: string) => renderFlags(flagsFor(path));
   const hasFlag = (path: string) => (flagsFor(path).length ? ' has-flag' : '');
   const setIng = (i: number, patch: Partial<Ingredient>) => onChange({ ...value, ingredients: value.ingredients.map((x, k) => (k === i ? { ...x, ...patch } : x)) });
+  const moveIng = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= value.ingredients.length) return;
+    onChange({ ...value, ingredients: move(value.ingredients, i, d) });
+    onRowMove?.('ingredients', i, j);
+  };
+  const removeIng = (i: number) => {
+    onChange({ ...value, ingredients: value.ingredients.filter((_, k) => k !== i) });
+    onRowRemove?.('ingredients', i);
+  };
+  const moveStep = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= value.steps.length) return;
+    onChange({ ...value, steps: move(value.steps, i, d) });
+    onRowMove?.('steps', i, j);
+  };
+  const removeStep = (i: number) => {
+    onChange({ ...value, steps: value.steps.filter((_, k) => k !== i) });
+    onRowRemove?.('steps', i);
+  };
 
   return (
     <div className="text-editor stack" dir={dir} lang={lang}>
@@ -164,31 +189,28 @@ export function TextEditor({
         <ol className="ing-rows">
           {value.ingredients.map((ing, i) => {
             const p = `ingredients[${i}]`;
-            const rowFlag = flags.some((f) => f.field.startsWith(p));
+            const rowFlags = flags.filter((f) => f.field === p || f.field.startsWith(`${p}.`));
             return (
-              <li key={i} className={`ing-row${rowFlag ? ' has-flag' : ''}`}>
+              <li key={i} className={`ing-row${rowFlags.length ? ' has-flag' : ''}`}>
                 <div className="ing-grid">
                   <AmountInput ing={ing} lang={unitLang} onCommit={(p) => setIng(i, p)} />
                   <UnitInput ing={ing} lang={unitLang} listId={unitListId} onCommit={(unit) => setIng(i, { unit })} />
                   <input className="ing-name" aria-label={t('edit.name')} placeholder={t('edit.name')} value={ing.name} onChange={(e) => setIng(i, { name: e.target.value })} />
                   <input className="ing-note" aria-label={t('edit.note')} placeholder={t('edit.note')} value={ing.note ?? ''} onChange={(e) => setIng(i, { note: e.target.value || undefined })} />
                   <div className="row-actions">
-                    <button type="button" className="icon-btn sm" onClick={() => onChange({ ...value, ingredients: move(value.ingredients, i, -1) })} disabled={i === 0} aria-label={t('common.moveUp')}>
+                    <button type="button" className="icon-btn sm" onClick={() => moveIng(i, -1)} disabled={i === 0} aria-label={t('common.moveUp')}>
                       <Icon name="up" size={18} />
                     </button>
-                    <button type="button" className="icon-btn sm" onClick={() => onChange({ ...value, ingredients: move(value.ingredients, i, 1) })} disabled={i === value.ingredients.length - 1} aria-label={t('common.moveDown')}>
+                    <button type="button" className="icon-btn sm" onClick={() => moveIng(i, 1)} disabled={i === value.ingredients.length - 1} aria-label={t('common.moveDown')}>
                       <Icon name="down" size={18} />
                     </button>
-                    <button type="button" className="icon-btn sm danger" onClick={() => onChange({ ...value, ingredients: value.ingredients.filter((_, k) => k !== i) })} aria-label={t('edit.removeRow')}>
+                    <button type="button" className="icon-btn sm danger" onClick={() => removeIng(i)} aria-label={t('edit.removeRow')}>
                       <Icon name="trash" size={18} />
                     </button>
                   </div>
                 </div>
                 {ing.originalText && <small className="as-written">{t('edit.asWritten', { text: iso(ing.originalText) })}</small>}
-                {notes(`${p}.name`)}
-                {notes(`${p}.note`)}
-                {notes(`${p}.unit`)}
-                {notes(`${p}.originalText`)}
+                {renderFlags(rowFlags)}
               </li>
             );
           })}
@@ -216,13 +238,13 @@ export function TextEditor({
                 {notes(`steps[${i}]`)}
               </div>
               <div className="row-actions vertical">
-                <button type="button" className="icon-btn sm" onClick={() => onChange({ ...value, steps: move(value.steps, i, -1) })} disabled={i === 0} aria-label={t('common.moveUp')}>
+                <button type="button" className="icon-btn sm" onClick={() => moveStep(i, -1)} disabled={i === 0} aria-label={t('common.moveUp')}>
                   <Icon name="up" size={18} />
                 </button>
-                <button type="button" className="icon-btn sm" onClick={() => onChange({ ...value, steps: move(value.steps, i, 1) })} disabled={i === value.steps.length - 1} aria-label={t('common.moveDown')}>
+                <button type="button" className="icon-btn sm" onClick={() => moveStep(i, 1)} disabled={i === value.steps.length - 1} aria-label={t('common.moveDown')}>
                   <Icon name="down" size={18} />
                 </button>
-                <button type="button" className="icon-btn sm danger" onClick={() => onChange({ ...value, steps: value.steps.filter((_, k) => k !== i) })} aria-label={t('edit.removeRow')}>
+                <button type="button" className="icon-btn sm danger" onClick={() => removeStep(i)} aria-label={t('edit.removeRow')}>
                   <Icon name="trash" size={18} />
                 </button>
               </div>

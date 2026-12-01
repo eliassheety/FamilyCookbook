@@ -1,4 +1,6 @@
 import type { RecipeText } from '@shared/types';
+import { parseAmount } from '@shared/amount';
+import { normalizeUnit } from '@shared/units';
 
 /** Parses 'title' | 'steps[2]' | 'ingredients[3].name' into segments. */
 export function parsePath(path: string): (string | number)[] {
@@ -39,8 +41,31 @@ export function setTextField(t: RecipeText, path: string, value: string): Recipe
   return rec(t, 0) as RecipeText;
 }
 
-/** Replaces the first occurrence of `from` in the field with `to`. */
+const ING_AMOUNT_RE = /^ingredients\[(\d+)\]\.(amount|amountMax)$/;
+const ING_UNIT_RE = /^ingredients\[(\d+)\]\.unit$/;
+
+/** Replaces the first occurrence of `from` in the field with `to` (also handles ingredient amount & unit). */
 export function replaceInField(t: RecipeText, path: string, from: string, to: string): RecipeText {
+  const am = ING_AMOUNT_RE.exec(path);
+  if (am) {
+    const idx = Number(am[1]);
+    const ing = t.ingredients[idx];
+    const parsed = parseAmount(to);
+    if (!ing || !parsed) return t;
+    const nextIng =
+      am[2] === 'amountMax'
+        ? { ...ing, amountMax: parsed.amount }
+        : { ...ing, amount: parsed.amount, ...(parsed.amountMax != null ? { amountMax: parsed.amountMax } : { amountMax: null }) };
+    return { ...t, ingredients: t.ingredients.map((x, k) => (k === idx ? nextIng : x)) };
+  }
+  const um = ING_UNIT_RE.exec(path);
+  if (um) {
+    const idx = Number(um[1]);
+    const ing = t.ingredients[idx];
+    if (!ing) return t;
+    const unit = normalizeUnit(to);
+    return { ...t, ingredients: t.ingredients.map((x, k) => (k === idx ? { ...x, unit } : x)) };
+  }
   const cur = getTextField(t, path);
   if (cur === undefined) return t;
   const next = cur.includes(from) ? cur.replace(from, to) : to;
