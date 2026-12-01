@@ -67,3 +67,25 @@ describe('assignLabels', () => {
     expect(client.calls).toHaveLength(0);
   });
 });
+
+describe('translateRecipeText robustness (manual pizza dough)', () => {
+  const dough = { title: 'Pizzateig', ingredients: [{ amount: 500, unit: 'g', name: 'Mehl' }, { amount: 1, unit: 'cube', name: 'Germ' }, { amount: 1.5, amountMax: 2, unit: 'tsp', name: 'Salz' }], steps: ['Alles verkneten', 'Gehen lassen'] };
+  it('retries once when the model answers without complete tool output, keeps ranges and unit codes', async () => {
+    const client = fakeClient([
+      { content: [{ type: 'text', text: 'Sure! Here is the translation…' }], stop_reason: 'end_turn' },
+      toolResponse('save_translations', { en: { ...dough, title: 'Pizza dough', ingredients: dough.ingredients.map((i) => ({ ...i, name: `${i.name}-en` })) }, ar: { ...dough, title: 'عجينة بيتزا' } }),
+    ]);
+    const r = await translateRecipeText(dough, 'de', { client, model: 'm' });
+    expect(client.calls).toHaveLength(2);
+    expect(r.de).toEqual(dough);
+    expect(r.en.title).toBe('Pizza dough');
+    expect(r.en.ingredients[2]).toMatchObject({ amount: 1.5, amountMax: 2, unit: 'tsp' });
+    expect(r.en.ingredients[1].unit).toBe('cube');
+    expect(r.ar?.title).toBe('عجينة بيتزا');
+  });
+  it('gives up after two incomplete answers with a clear error', async () => {
+    const client = fakeClient([{ content: [{ type: 'text', text: 'no' }], stop_reason: 'end_turn' }]);
+    await expect(translateRecipeText(dough, 'de', { client, model: 'm' })).rejects.toThrow(/incomplete/);
+    expect(client.calls).toHaveLength(2);
+  });
+});

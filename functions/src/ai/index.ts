@@ -6,3 +6,4 @@ export { createAnthropicClient, DEFAULT_MODEL, DEFAULT_MODEL_FAST } from './clie
 export { normalizeUrl, findUrls, platformOf, defaultFetchUrl } from './url';
 export { parseRecipeJsonLd, parseIsoDuration, parseYield } from './jsonld';
 export type { AiClient, AiOptions, ExtractContext, LabelLike, UsageInfo } from './types';
+export { estimateNutritionFor, repairNutrition, ingredientLines } from './nutrition';

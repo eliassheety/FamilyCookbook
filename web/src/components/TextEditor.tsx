@@ -1,9 +1,90 @@
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Ingredient, RecipeText, UncertainFlag } from '@shared/types';
+import type { Ingredient, Lang, RecipeText, UncertainFlag } from '@shared/types';
+import { UNITS, normalizeUnit, unitName } from '@shared/units';
 import { Icon } from './Icon';
 import { iso } from '../lib/recipeText';
+import { formatIngredientAmount, parseAmountInput } from '../lib/scale';
+import { intlLocale } from '../i18n';
 
-const UNITS = ['g', 'kg', 'ml', 'l', 'tsp', 'tbsp', 'pc', 'pinch', 'cup'];
+/**
+ * Amount field: free text ("1,5", "1 1/2", "½", "2-3"), parsed when leaving the field and then shown
+ * the way the recipe page shows it ("1 ½", "2–3"). Unreadable input stays visible and is marked.
+ */
+function AmountInput({ ing, lang, onCommit }: { ing: Ingredient; lang: Lang; onCommit: (p: { amount: number | null; amountMax: number | null }) => void }) {
+  const { t } = useTranslation();
+  const errId = useId();
+  const shown = formatIngredientAmount(ing, 1, intlLocale(lang));
+  const [text, setText] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const commit = () => {
+    if (text == null) return;
+    const r = parseAmountInput(text);
+    if (r === 'invalid') {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    setText(null);
+    if (r.amount !== ing.amount || (r.amountMax ?? null) !== (ing.amountMax ?? null)) onCommit(r);
+  };
+  return (
+    <>
+      <input
+        className="ing-amount"
+        dir="ltr"
+        type="text"
+        inputMode="text"
+        autoComplete="off"
+        data-fit
+        aria-label={t('edit.amount')}
+        placeholder={t('edit.amount')}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? errId : undefined}
+        value={text ?? shown}
+        onFocus={() => text == null && setText(shown)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setInvalid(false);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())}
+      />
+      {invalid && (
+        <small id={errId} className="field-error ing-error" role="alert" dir="auto">
+          {t('edit.amountInvalid')}
+        </small>
+      )}
+    </>
+  );
+}
+
+/** Unit field: a combobox with the common units (shown in the text's language) that also takes free text. */
+function UnitInput({ ing, lang, listId, onCommit }: { ing: Ingredient; lang: Lang; listId: string; onCommit: (unit: string | null) => void }) {
+  const { t } = useTranslation();
+  const shown = unitName(ing.unit, lang);
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    if (text == null) return;
+    const unit = normalizeUnit(text);
+    setText(null);
+    if (unit !== ing.unit) onCommit(unit);
+  };
+  return (
+    <input
+      className="ing-unit"
+      list={listId}
+      autoComplete="off"
+      data-fit
+      aria-label={t('edit.unit')}
+      placeholder={t('edit.unit')}
+      value={text ?? shown}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())}
+    />
+  );
+}
 
 function move<T>(arr: T[], i: number, d: number): T[] {
   const j = i + d;
@@ -45,15 +126,19 @@ export function TextEditor({
   lang,
   flags = [],
   onResolveFlag,
+  unitLang,
 }: {
   value: RecipeText;
   onChange: (t: RecipeText) => void;
   dir: 'ltr' | 'rtl';
   lang: string;
+  /** Language unit names and number formats are shown in (the tab's language). */
+  unitLang: Lang;
   flags?: UncertainFlag[];
   onResolveFlag?: (flag: UncertainFlag, replacement: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const unitListId = `unit-list-${useId().replace(/:/g, '')}`;
   const flagsFor = (path: string) => flags.filter((f) => f.field === path);
   const notes = (path: string) =>
     onResolveFlag &&
@@ -83,18 +168,8 @@ export function TextEditor({
             return (
               <li key={i} className={`ing-row${rowFlag ? ' has-flag' : ''}`}>
                 <div className="ing-grid">
-                  <input
-                    className="ing-amount"
-                    inputMode="decimal"
-                    aria-label={t('edit.amount')}
-                    placeholder={t('edit.amount')}
-                    value={ing.amount ?? ''}
-                    onChange={(e) => {
-                      const v = e.target.value.replace(',', '.');
-                      setIng(i, { amount: v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : ing.amount });
-                    }}
-                  />
-                  <input className="ing-unit" list="unit-list" aria-label={t('edit.unit')} placeholder={t('edit.unit')} value={ing.unit ?? ''} onChange={(e) => setIng(i, { unit: e.target.value || null })} />
+                  <AmountInput ing={ing} lang={unitLang} onCommit={(p) => setIng(i, p)} />
+                  <UnitInput ing={ing} lang={unitLang} listId={unitListId} onCommit={(unit) => setIng(i, { unit })} />
                   <input className="ing-name" aria-label={t('edit.name')} placeholder={t('edit.name')} value={ing.name} onChange={(e) => setIng(i, { name: e.target.value })} />
                   <input className="ing-note" aria-label={t('edit.note')} placeholder={t('edit.note')} value={ing.note ?? ''} onChange={(e) => setIng(i, { note: e.target.value || undefined })} />
                   <div className="row-actions">
@@ -121,11 +196,9 @@ export function TextEditor({
         <button type="button" className="btn btn-soft" onClick={() => onChange({ ...value, ingredients: [...value.ingredients, { amount: null, unit: null, name: '' }] })}>
           <Icon name="plus" /> {t('edit.addIngredient')}
         </button>
-        <datalist id="unit-list">
+        <datalist id={unitListId}>
           {UNITS.map((u) => (
-            <option key={u} value={u}>
-              {t(`units.${u}`)}
-            </option>
+            <option key={u.code} value={u.names[unitLang]} />
           ))}
         </datalist>
       </fieldset>

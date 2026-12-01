@@ -35,9 +35,10 @@ Open the **Shortcuts** app → **+** → name it **Ins Familienkochbuch**.
      - `url` (Text) = **URLs**
      - `text` (Text) = **SharedText**
      - `images` (Text) = **ImagesB64**
+     - optional `name` (Text) = a recipe name (e.g. from an **Ask for Input** action "Name des Rezepts?", may be left empty) — used as the recipe title
 10. Add **Get Dictionary Value** `message` from **Contents of URL** → **Show Notification** with it.
 11. Share the Shortcut: long-press → **Share → Copy iCloud Link**. Put that link in the app config (`web/src/config.ts`, `SHORTCUT_ICLOUD_URL`) so it shows in Settings, or just send it to the family.
 
-Limits: up to 6 photos per share (each is shrunk on the phone first). If a recipe from Instagram arrives without text, share a screenshot of the caption instead.
+Limits: up to 6 photos per share, at most 4 MB each and 30 MB for the whole request (Cloud Run refuses requests over 32 MB) — keep the **Resize Image → 2000** step, then a photo is ~1 MB. HEIC is accepted too (converted to JPEG on the server). Too big → the Shortcut shows "Zu viele oder zu große Fotos…" (HTTP 413). If a recipe from Instagram arrives without text, share a screenshot of the caption instead.
 
 Not yet tested on a real iPhone — please report what breaks and it'll be adjusted.

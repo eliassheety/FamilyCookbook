@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { doc, onSnapshot } from 'firebase/firestore';
-import type { Lang } from '@shared/types';
+import type { ExtractedRecipe, Lang } from '@shared/types';
 import { db, call, AI_CALL_TIMEOUT } from '../firebase';
 import { useMemberSession } from '../data/session';
+import { useCookbook } from '../data/cookbook';
 import { createRecipe, setDraftStatus, type EditableRecipe } from '../data/api';
 
 /** A draft still 'processing' after this long gets a "Try again" (the server sweep fails it after 10 min). */
@@ -17,10 +18,23 @@ import { Empty, ErrorState, Spinner, errorMessage } from '../components/States';
 import { useToast } from '../components/Toast';
 import { Icon } from '../components/Icon';
 
-export function draftToEditable(d: DraftDoc, uiLang: Lang): EditableRecipe {
+/** Every recipe found in the draft (older drafts only have the top-level one). */
+export function draftRecipes(d: Pick<DraftDoc, 'result'>): ExtractedRecipe[] {
   const r = d.result;
+  if (!r) return [];
+  return r.recipes?.length ? r.recipes : [r];
+}
+
+/** Recipe id for the n-th recipe of a draft: the draft id, then "<draftId>-1", "<draftId>-2" … (firestore.rules). */
+export function draftRecipeId(draftId: string, index: number): string {
+  return index === 0 ? draftId : `${draftId}-${index}`;
+}
+
+export function draftToEditable(d: DraftDoc, uiLang: Lang, index = 0): EditableRecipe {
+  const r = draftRecipes(d)[index] ?? d.result;
   const fallbackType = d.input.url ? 'url' : d.input.imagePaths?.length ? 'photo' : d.input.text ? 'text' : 'manual';
-  const source = { ...(r?.source ?? { type: fallbackType }), url: r?.source?.url ?? d.input.url };
+  const src = d.result?.source;
+  const source = { ...(src ?? { type: fallbackType }), url: src?.url ?? d.input.url };
   if (d.input.sourceName && !source.name) source.name = d.input.sourceName;
   return {
     originalLanguage: r?.originalLanguage ?? uiLang,
@@ -34,6 +48,7 @@ export function draftToEditable(d: DraftDoc, uiLang: Lang): EditableRecipe {
     manualLabels: [],
     source,
     flags: r?.flags ?? [],
+    nutrition: null,
   };
 }
 
@@ -48,6 +63,8 @@ export default function DraftPage() {
   const [manual, setManual] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [pick, setPick] = useState<number | null>(null);
+  const { recipeById } = useCookbook();
   const processing = draft?.status === 'processing';
   useEffect(() => {
     if (!processing) return;
@@ -168,23 +185,116 @@ export default function DraftPage() {
   const warnings = [...(draft.result?.warnings ?? [])];
   if (draft.result && !draft.result.isRecipe) warnings.unshift(t('draft.notRecipe'));
 
+  const found = draftRecipes(draft);
+  const multi = found.length > 1;
+  const savedId = (i: number) => (recipeById.has(draftRecipeId(id, i)) ? draftRecipeId(id, i) : null);
+  const uiLang = i18n.language as Lang;
+
+  async function finish() {
+    const any = found.some((_, i) => savedId(i));
+    if (found.some((_, i) => !savedId(i)) && !confirm(t('draft.finishConfirm'))) return;
+    try {
+      await setDraftStatus(id, any ? 'saved' : 'discarded');
+      nav(any ? '/' : '/drafts', { replace: true });
+    } catch (e) {
+      toast(t('common.error', { message: errorMessage(e) }), 'error');
+    }
+  }
+
+  // Several recipes on the photos/page: choose which to check & save (each one on its own).
+  if (multi && pick == null)
+    return (
+      <div className="page">
+        <PageHeader title={t('draft.multiFound', { count: found.length })} back>
+          {discardBtn}
+        </PageHeader>
+        <p className="muted">{t('draft.multiHint')}</p>
+        {warnings.length > 0 && (
+          <div className="callout callout-warn" role="note">
+            <Icon name="alert" />
+            <ul>
+              {warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <ol className="multi-list">
+          {found.map((r, i) => {
+            const done = savedId(i);
+            const title = r.text?.[uiLang]?.title || r.text?.original?.title || t('draft.recipeN', { n: i + 1 });
+            return (
+              <li key={i} className={`multi-item${done ? ' is-saved' : ''}`}>
+                <span className="multi-num" aria-hidden="true">
+                  {done ? <Icon name="check" size={18} /> : i + 1}
+                </span>
+                <div className="multi-body">
+                  <strong dir="auto">{title}</strong>
+                  <small>
+                    {t('draft.recipeN', { n: i + 1 })}
+                    {r.text?.original?.ingredients?.length ? ` · ${t('edit.ingredients')}: ${r.text.original.ingredients.length}` : ''}
+                    {done ? ` · ${t('draft.savedOne')}` : ''}
+                  </small>
+                </div>
+                {done ? (
+                  <Link className="btn btn-soft" to={`/r/${done}`}>
+                    {t('draft.openSaved')}
+                  </Link>
+                ) : (
+                  <button type="button" className="btn btn-primary" onClick={() => setPick(i)}>
+                    {t('draft.review')}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <div className="btn-row">
+          <button type="button" className="btn btn-soft" onClick={finish}>
+            <Icon name="check" /> {t('draft.finish')}
+          </button>
+        </div>
+      </div>
+    );
+
+  const index = pick ?? 0;
   return (
     <div className="page page-wide">
-      <PageHeader title={t('edit.newTitle')} back>
+      <PageHeader title={multi ? t('draft.recipeN', { n: index + 1 }) : t('edit.newTitle')} back>
         {discardBtn}
       </PageHeader>
       <RecipeEditor
-        initial={draftToEditable(draft, i18n.language as Lang)}
+        key={index}
+        initial={draftToEditable(draft, uiLang, index)}
         mode="new"
+        visibility={draft.visibility ?? 'family'}
+        header={
+          multi ? (
+            <button type="button" className="btn btn-soft align-start" onClick={() => setPick(null)}>
+              <Icon name="back" className="flip-rtl" /> {t('draft.allRecipes')} ({found.length})
+            </button>
+          ) : undefined
+        }
         sourcePhotos={draft.input.imagePaths ?? []}
         sourceText={[draft.input.url, draft.input.text].filter(Boolean).join('\n\n') || undefined}
-        warnings={warnings}
+        warnings={multi ? [] : warnings}
         duplicates={draft.possibleDuplicates ?? []}
-        onSave={async (data) => {
-          const recipeId = await createRecipe({ id, data, uid: user.uid, name: displayName, originalImages: draft.input.imagePaths ?? [] });
-          await setDraftStatus(id, 'saved');
+        onSave={async (data, _message, visibility) => {
+          const recipeId = await createRecipe({
+            id: draftRecipeId(id, index),
+            draftId: id,
+            data,
+            uid: user.uid,
+            name: displayName,
+            originalImages: draft.input.imagePaths ?? [],
+            visibility,
+          });
           toast(t('edit.saved'));
-          nav(`/r/${recipeId}`, { replace: true });
+          const rest = found.filter((_, i) => i !== index && !savedId(i));
+          if (!multi || rest.length === 0) {
+            await setDraftStatus(id, 'saved');
+            nav(`/r/${recipeId}`, { replace: true });
+          } else setPick(null);
         }}
       />
     </div>

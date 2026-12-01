@@ -6,7 +6,7 @@ import { useMemberSession } from './session';
 import type { DraftDoc, LabelDoc, Person, RecipeDoc } from './types';
 
 interface CookbookData {
-  recipes: RecipeDoc[]; // all, including trashed (filter with !deletedAt)
+  recipes: RecipeDoc[]; // family recipes + my own (incl. my private ones), including trashed (filter with !deletedAt)
   recipesLoaded: boolean;
   recipeById: Map<string, RecipeDoc>;
   labels: LabelDoc[];
@@ -36,18 +36,33 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onErr = (e: Error) => setError(e.message);
-    const unsubs = [
+    // Two queries (security rules only allow provably safe lists): all family recipes + all of my own
+    // (incl. my private "try first" recipes and recipes from before the visibility field existed). Merged by id.
+    const parts: { family: RecipeDoc[] | null; mine: RecipeDoc[] | null } = { family: null, mine: null };
+    const merge = () => {
+      if (!parts.family || !parts.mine) return;
+      const byId = new Map<string, RecipeDoc>();
+      for (const r of parts.family) byId.set(r.id, r);
+      for (const r of parts.mine) byId.set(r.id, r);
+      setRecipes([...byId.values()]);
+      setLoaded(true);
+    };
+    const recipeListener = (key: keyof typeof parts) =>
       onSnapshot(
-        collection(db, 'recipes'),
+        key === 'family' ? query(collection(db, 'recipes'), where('visibility', '==', 'family')) : query(collection(db, 'recipes'), where('addedBy', '==', user.uid)),
         (s) => {
-          setRecipes(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RecipeDoc, 'id'>) })));
-          setLoaded(true);
+          parts[key] = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RecipeDoc, 'id'>) }));
+          merge();
         },
         (e) => {
           onErr(e);
-          setLoaded(true);
+          parts[key] = parts[key] ?? [];
+          merge();
         },
-      ),
+      );
+    const unsubs = [
+      recipeListener('family'),
+      recipeListener('mine'),
       onSnapshot(collection(db, 'labels'), (s) => setLabels(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LabelDoc, 'id'>) }))), onErr),
       onSnapshot(collection(db, 'members'), (s) => setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Member) }))), onErr),
       onSnapshot(collection(db, 'users'), (s) => setUsers(new Map(s.docs.map((d) => [d.id, d.data() as UserProfile]))), onErr),

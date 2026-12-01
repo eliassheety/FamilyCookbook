@@ -83,7 +83,7 @@ const LONG: Ing[] = [
   [2, 'pc', 'Eidotter', 'Egg yolks', 'صفار بيض', 'Für die Fülle'],
   [60, 'g', 'Staubzucker', 'Icing sugar', 'سكر بودرة', 'Für die Fülle'],
   [1, 'pc', 'Bio-Zitrone, abgeriebene Schale', 'Organic lemon, grated zest', 'قشر ليمونة مبشور', 'Für die Fülle'],
-  [1, 'pkg', 'Vanillezucker', 'Vanilla sugar', 'سكر فانيليا', 'Für die Fülle'],
+  [1, 'pack', 'Vanillezucker', 'Vanilla sugar', 'سكر فانيليا', 'Für die Fülle'],
   [40, 'g', 'Rosinen, in Rum eingeweicht', 'Raisins soaked in rum', 'زبيب منقوع بالروم', 'Für die Fülle'],
   [160, 'g', 'Mehl (glatt)', 'Plain flour', 'طحين', 'Für die Palatschinken'],
   [300, 'ml', 'Milch', 'Milk', 'حليب', 'Für die Palatschinken'],
@@ -98,6 +98,19 @@ const LONG: Ing[] = [
   [1, 'pc', 'Ei für den Guss', 'Egg for the topping', 'بيضة للتغطية', 'Zum Überbacken'],
   [null, null, 'Staubzucker zum Bestreuen', 'Icing sugar for dusting', 'سكر بودرة للرش', 'Zum Überbacken'],
 ];
+// Pizza dough with everything the amount/unit parser handles: decimals, fractions, ranges, count units.
+const PIZZA: Ing[] = [
+  [500, 'g', 'Mehl (Type 00)', 'Flour (type 00)', 'طحين'],
+  [1, 'cube', 'Germ (frische Hefe)', 'Fresh yeast', 'خميرة طازة'],
+  [1.5, 'tsp', 'Salz', 'Salt', 'ملح'],
+  [0.25, 'tsp', 'Zucker', 'Sugar', 'سكر'],
+  [2, 'tbsp', 'Olivenöl', 'Olive oil', 'زيت زيتون'],
+  [325, 'ml', 'lauwarmes Wasser', 'Lukewarm water', 'مي فاترة'],
+  [1, 'knifetip', 'Oregano, getrocknet', 'Dried oregano', 'زعتر بري ناشف'],
+  [2, 'clove', 'Knoblauch', 'Garlic', 'توم'],
+];
+const PIZZA_TITLE: Record<Lang, string> = { de: 'Pizzateig nach Neapler Art', en: 'Neapolitan pizza dough', ar: 'عجينة بيتزا نابوليتانية' };
+
 const GROUP: Record<string, [string, string]> = {
   'Für die Fülle': ['For the filling', 'للحشوة'],
   'Für die Palatschinken': ['For the pancakes', 'للكريب'],
@@ -134,6 +147,7 @@ function text(lang: Lang, title: string, ings: Ing[], opts: { description?: stri
     title,
     description: opts.description,
     ingredients: ings.map((i) => ({
+      ...(ings === PIZZA && i[1] === 'tbsp' ? { amountMax: 3 } : {}),
       amount: i[0],
       unit: i[1],
       name: i[li] as string,
@@ -235,7 +249,7 @@ export async function seed(): Promise<void> {
       mainImage, thumbImage, thumbFor: mainImage, originalImages,
       flags: r.flags ? [{ field: 'ingredients[5].name', text: 'Rosinen', reason: 'Handschrift unklar', alternatives: ['Rosinen', 'Rasen'] }] : [],
       cookedCount: r.cooked ?? 0, commentCount: r.long ? 5 : (r.cooked ?? 0),
-      createdAt: daysAgo(r.days), updatedAt: daysAgo(r.days), deletedAt: r.deleted ? daysAgo(3) : null, deletedBy: r.deleted ? by.uid : null, version: 2,
+      createdAt: daysAgo(r.days), updatedAt: daysAgo(r.days), deletedAt: r.deleted ? daysAgo(3) : null, deletedBy: r.deleted ? by.uid : null, version: 2, visibility: 'family',
     });
   }
 
@@ -275,6 +289,30 @@ export async function seed(): Promise<void> {
 
   // ── per tester: drafts, collections, favourites, import tokens ──
   for (const p of testers.filter((x) => x.role !== 'stranger')) {
+    // A private "try first" recipe with fractions, ranges, count units and nutrition values.
+    const pz = (lang: Lang) => text(lang, PIZZA_TITLE[lang], PIZZA);
+    // (no Arabic version yet → the "Translate now" callout shows)
+    put(`recipes/private-${p.uid}`, {
+      originalLanguage: 'de', text: { original: pz('de'), en: pz('en') }, servings: 2, prepMinutes: 20, cookMinutes: 12, totalMinutes: 140,
+      labels: ['bread-baking', 'oven', 'vegetarian'], removedLabels: [], manualLabels: [], source: { type: 'manual', name: 'Ausprobieren' },
+      addedBy: p.uid, addedByName: p.name, mainImage: null, originalImages: [], flags: [], cookedCount: 0, commentCount: 0,
+      createdAt: daysAgo(0.5), updatedAt: daysAgo(0.5), deletedAt: null, deletedBy: null, version: 1, visibility: 'private',
+      nutrition: { perServing: { kcal: 1024, protein: 31.5, carbs: 182, sugar: 2.4, fat: 17.8, saturatedFat: 2.6, fiber: 7.9, salt: 3.12 }, source: 'ai', servings: 2, confidence: 'medium', updatedAt: daysAgo(0.5) },
+    });
+    // Two recipes found on one double page.
+    put(`drafts/multi-${p.uid}`, {
+      ownerUid: p.uid, status: 'ready', via: 'photo', createdAt: daysAgo(0.05), updatedAt: daysAgo(0.05),
+      input: { imagePaths: [`recipes/${rid}/original/0.jpg`], note: 'Doppelseite aus dem Sacher-Kochbuch' },
+      result: {
+        originalLanguage: 'de', text: { original: pz('de'), en: pz('en'), ar: pz('ar') }, servings: 2, prepMinutes: 20, cookMinutes: 12, totalMinutes: 140,
+        labels: ['bread-baking'], proposedLabels: [], source: { type: 'photo', name: 'Sacher-Kochbuch, S. 112–113' }, flags: [], imageUrl: null, isRecipe: true,
+        warnings: [],
+        recipes: [
+          { originalLanguage: 'de', text: { original: pz('de'), en: pz('en'), ar: pz('ar') }, servings: 2, prepMinutes: 20, cookMinutes: 12, totalMinutes: 140, labels: ['bread-baking'], flags: [] },
+          { originalLanguage: 'de', text: { original: text('de', 'Linzer Torte mit Ribiselmarmelade und Mandeln', BASIC), en: text('en', 'Linzer torte', BASIC), ar: text('ar', 'تورتة لينزر', BASIC) }, servings: 12, prepMinutes: null, cookMinutes: null, totalMinutes: 90, labels: ['cake', 'austrian'], flags: [] },
+        ],
+      },
+    });
     put(`drafts/ready-${p.uid}`, {
       ownerUid: p.uid, status: 'ready', via: 'photo', createdAt: daysAgo(0.2), updatedAt: daysAgo(0.1),
       input: { imagePaths: [`recipes/${rid}/original/0.jpg`, `recipes/${rid}/original/1.jpg`], sourceName: 'Omas Heft, Seite 42', text: 'Topfenpalatschinken – siehe Foto. Marillen vom Nachbarn!' },

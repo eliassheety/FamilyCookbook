@@ -249,6 +249,7 @@ export function detectImageType(buf: Buffer): { mediaType: string; ext: string }
   if (buf.subarray(4, 8).toString('ascii') === 'ftyp') {
     const brand = buf.subarray(8, 12).toString('ascii');
     if (/^(heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/.test(brand)) return { mediaType: 'image/heic', ext: 'heic' };
+    if (/^(avif|avis)$/.test(brand)) return { mediaType: 'image/avif', ext: 'avif' };
   }
   return null;
 }
@@ -281,6 +282,16 @@ export function cleanString(v: unknown, maxLen: number): string | undefined {
   const t = v.trim();
   if (!t || t === 'null' || t === 'undefined') return undefined;
   return t.slice(0, maxLen);
+}
+
+// ───────────── Visibility ─────────────
+
+/** Private recipes ("try first") are visible only to their author — not even to admins. Absent visibility = family. */
+export function isPrivate(r: { visibility?: unknown } | undefined | null): boolean {
+  return r?.visibility === 'private';
+}
+export function isVisibleTo(r: { visibility?: unknown; addedBy?: unknown }, uid: string): boolean {
+  return !isPrivate(r) || r.addedBy === uid;
 }
 
 // ───────────── Misc ─────────────

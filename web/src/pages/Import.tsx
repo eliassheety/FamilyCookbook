@@ -3,11 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useMemberSession } from '../data/session';
 import { createDraft } from '../data/api';
-import { splitUrlAndText, takeSharedPayload } from '../lib/shareInbox';
+import { clearSharedPayload, peekSharedPayload, sharedInput, splitUrlAndText, type SharedPayload } from '../lib/shareInbox';
+import { uploadErrorMessage } from '../lib/image';
 import { PageHeader } from '../components/Layout';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { Icon } from '../components/Icon';
-import { Spinner, errorMessage } from '../components/States';
+import { Spinner } from '../components/States';
 import { MAX_IMPORT_PHOTOS } from '../config';
 
 type Tab = 'link' | 'photos' | 'manual';
@@ -21,14 +22,19 @@ export default function ImportPage() {
   const [raw, setRaw] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sourceName, setSourceName] = useState('');
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [justMe, setJustMe] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const sharedHandled = useRef(false);
+  /** A share from another app whose upload failed: kept in IndexedDB until it worked (retry / discard). */
+  const [pendingShare, setPendingShare] = useState<SharedPayload | null>(null);
 
-  async function submit(via: 'paste' | 'photo' | 'share-target', input: { url?: string; text?: string }, photos: File[]) {
+  async function submit(via: 'paste' | 'photo' | 'share-target', input: { url?: string; text?: string }, photos: Blob[], onCreated?: () => Promise<void>): Promise<boolean> {
     if (!input.url && !input.text && !photos.length) {
       setErr(t('import.needInput'));
-      return;
+      return false;
     }
     setErr(null);
     setBusy(t('app.loading'));
@@ -36,15 +42,32 @@ export default function ImportPage() {
       const id = await createDraft({
         uid: user.uid,
         via,
-        input: { ...input, sourceName: sourceName.trim() || undefined },
+        input: {
+          ...input,
+          sourceName: sourceName.trim() || undefined,
+          name: name.trim().replace(/\s+/g, ' ') || undefined,
+          note: via === 'photo' ? note.trim() || undefined : undefined,
+        },
         files: photos,
+        visibility: justMe ? 'private' : undefined,
         onProgress: (n, total) => setBusy(t('import.uploading', { n, total })),
       });
+      await onCreated?.().catch(() => undefined);
       nav(`/drafts/${id}`, { replace: true });
+      return true;
     } catch (e) {
-      setErr(t('common.error', { message: errorMessage(e) }));
+      setErr(uploadErrorMessage(e, t));
       setBusy(null);
+      return false;
     }
+  }
+
+  async function runShare(p: SharedPayload) {
+    setPendingShare(null);
+    setBusy(t('import.sharedReceived'));
+    // The stash is removed only after the draft exists – a failed upload can be retried.
+    const ok = await submit('share-target', sharedInput(p), p.files.slice(0, MAX_IMPORT_PHOTOS), clearSharedPayload);
+    if (!ok) setPendingShare(p);
   }
 
   // Android share target: the service worker stashed the payload in IndexedDB.
@@ -52,19 +75,45 @@ export default function ImportPage() {
     if (params.get('shared') !== '1' || sharedHandled.current) return;
     sharedHandled.current = true;
     void (async () => {
-      const p = await takeSharedPayload();
-      if (!p) return;
-      const fromText = splitUrlAndText([p.text, p.url].filter(Boolean).join('\n'));
-      const url = p.url || fromText.url;
-      let text = fromText.text;
-      if (p.title && text && !text.includes(p.title)) text = `${p.title}\n${text}`;
-      setBusy(t('import.sharedReceived'));
-      await submit('share-target', { url, text }, p.files.slice(0, MAX_IMPORT_PHOTOS));
+      const p = await peekSharedPayload();
+      if (p) await runShare(p);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
   if (busy) return <Spinner label={busy} />;
+
+  if (pendingShare)
+    return (
+      <div className="page import">
+        <PageHeader title={t('import.title')} />
+        <div className="callout callout-warn" role="alert">
+          <Icon name="alert" />
+          <div>
+            <p>
+              <strong>{t('import.shareFailed')}</strong>
+            </p>
+            {err && <p>{err}</p>}
+            <div className="btn-row">
+              <button type="button" className="btn btn-primary" onClick={() => void runShare(pendingShare)}>
+                <Icon name="refresh" /> {t('app.retry')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={async () => {
+                  await clearSharedPayload();
+                  setPendingShare(null);
+                  setErr(null);
+                }}
+              >
+                {t('import.shareDiscard')}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
 
   const tabs: [Tab, string, 'link' | 'camera' | 'pen'][] = [
     ['link', t('import.tabLink'), 'link'],
@@ -72,6 +121,24 @@ export default function ImportPage() {
     ['manual', t('import.tabManual'), 'pen'],
   ];
 
+  const nameField = (
+    <label className="field">
+      <span>
+        {t('import.nameLabel')} <small>({t('common.optional')})</small>
+      </span>
+      <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('import.namePlaceholder')} dir="auto" />
+    </label>
+  );
+  const justMeField = (
+    <label className="toggle-row">
+      <input type="checkbox" checked={justMe} onChange={(e) => setJustMe(e.target.checked)} />
+      <Icon name="lock" />
+      <span>
+        {t('privacy.importToggle')}
+        <small>{t('privacy.privateHint')}</small>
+      </span>
+    </label>
+  );
   const sourceField = (
     <label className="field">
       <span>
@@ -122,7 +189,9 @@ export default function ImportPage() {
               <Icon name="copy" /> {t('import.pasteFromClipboard')}
             </button>
           )}
+          {nameField}
           {sourceField}
+          {justMeField}
           {err && <p className="form-error">{err}</p>}
           <button type="submit" className="btn btn-primary btn-lg">
             {t('import.start')}
@@ -143,7 +212,15 @@ export default function ImportPage() {
             <small className="hint">{t('import.photosHint')}</small>
           </div>
           <PhotoPicker files={files} onChange={setFiles} max={MAX_IMPORT_PHOTOS} />
+          {nameField}
+          <label className="field">
+            <span>
+              {t('import.noteLabel')} <small>({t('common.optional')})</small>
+            </span>
+            <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t('import.notePlaceholder')} dir="auto" />
+          </label>
           {sourceField}
+          {justMeField}
           {err && <p className="form-error">{err}</p>}
           <button type="submit" className="btn btn-primary btn-lg" disabled={!files.length}>
             {t('import.start')}
@@ -154,7 +231,9 @@ export default function ImportPage() {
       {tab === 'manual' && (
         <div className="panel stack">
           <p>{t('import.manualBody')}</p>
-          <button className="btn btn-primary btn-lg" onClick={() => nav('/new', { state: { sourceName } })}>
+          {nameField}
+          {justMeField}
+          <button className="btn btn-primary btn-lg" onClick={() => nav('/new', { state: { sourceName, name, visibility: justMe ? 'private' : 'family' } })}>
             <Icon name="pen" /> {t('import.manualStart')}
           </button>
         </div>

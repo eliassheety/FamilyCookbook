@@ -4,7 +4,7 @@ import type { Label, LabelCategory, Recipe, Ts } from '@shared/types';
 import { normalizeForSearch } from './search';
 
 type LabelLike = Pick<Label, 'category' | 'names' | 'status'> & { id: string };
-type RecipeLike = Pick<Recipe, 'labels' | 'createdAt' | 'addedBy' | 'cookedCount'> & { id: string; deletedAt?: Ts | null };
+type RecipeLike = Pick<Recipe, 'labels' | 'createdAt' | 'addedBy' | 'cookedCount'> & { id: string; deletedAt?: Ts | null; visibility?: Recipe['visibility']; publishedAt?: Ts | null };
 
 const DAY = 86_400_000;
 export const NEW_WINDOW_DAYS = 14;
@@ -26,26 +26,35 @@ export function daysAgo(ts: Ts | null | undefined, now: Date): number {
   return Math.max(0, Math.round((b - a) / DAY));
 }
 
-export function isNew(r: Pick<Recipe, 'createdAt'>, now: Date, days = NEW_WINDOW_DAYS): boolean {
-  return now.getTime() - tsMs(r.createdAt, now.getTime()) < days * DAY;
+/** When the family got the recipe: publishedAt for recipes that were private ("try first") at first. */
+export function sharedAt(r: Pick<Recipe, 'createdAt'> & { publishedAt?: Ts | null }): Ts {
+  return r.publishedAt ?? r.createdAt;
+}
+
+export function isPrivateRecipe(r: { visibility?: Recipe['visibility'] }): boolean {
+  return r.visibility === 'private';
+}
+
+export function isNew(r: Pick<Recipe, 'createdAt'> & { publishedAt?: Ts | null }, now: Date, days = NEW_WINDOW_DAYS): boolean {
+  return now.getTime() - tsMs(sharedAt(r), now.getTime()) < days * DAY;
 }
 
 /** Recipes added in the last `days` days, newest first. */
 export function newRecipes<T extends RecipeLike>(recipes: T[], now: Date, days = NEW_WINDOW_DAYS): T[] {
   return recipes
-    .filter((r) => !r.deletedAt && isNew(r, now, days))
-    .sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    .filter((r) => !r.deletedAt && !isPrivateRecipe(r) && isNew(r, now, days))
+    .sort((a, b) => tsMs(sharedAt(b)) - tsMs(sharedAt(a)));
 }
 
 /** "News" for this reader: new, not opened yet, and not something they added themselves. */
 export function isUnseen(r: RecipeLike, seen: ReadonlySet<string>, uid: string, now: Date): boolean {
-  return r.addedBy !== uid && !seen.has(r.id) && isNew(r, now);
+  return r.addedBy !== uid && !isPrivateRecipe(r) && !seen.has(r.id) && isNew(r, now);
 }
 
 /** The family's most cooked dishes (cookedCount ≥ 1), most cooked first. */
 export function oftenCooked<T extends RecipeLike>(recipes: T[], max = 8): T[] {
   return recipes
-    .filter((r) => !r.deletedAt && (r.cookedCount ?? 0) > 0)
+    .filter((r) => !r.deletedAt && !isPrivateRecipe(r) && (r.cookedCount ?? 0) > 0)
     .sort((a, b) => b.cookedCount - a.cookedCount || tsMs(b.createdAt) - tsMs(a.createdAt))
     .slice(0, max);
 }

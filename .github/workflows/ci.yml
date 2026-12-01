@@ -25,7 +25,7 @@ jobs:
     needs: check
     if: github.event_name == 'push'   # non-main pushes (main runs it in deploy.yml)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

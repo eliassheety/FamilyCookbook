@@ -2,14 +2,14 @@ import {
   addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc,
 } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
-import type { Draft, ImportInput, Lang, Recipe, Suggestion } from '@shared/types';
+import type { Draft, ImportInput, Lang, Recipe, Suggestion, Visibility } from '@shared/types';
 import { AI_CALL_TIMEOUT, call, db, storage } from '../firebase';
-import { compressImage } from '../lib/image';
+import { ImageDecodeError, compressImage, passThroughUpload } from '../lib/image';
 import { DISPLAY_JPEG_QUALITY, DISPLAY_MAX_EDGE, IMPORT_JPEG_QUALITY, IMPORT_MAX_EDGE } from '../config';
 
 export type EditableRecipe = Pick<
   Recipe,
-  'originalLanguage' | 'text' | 'servings' | 'prepMinutes' | 'cookMinutes' | 'totalMinutes' | 'labels' | 'removedLabels' | 'manualLabels' | 'source' | 'flags'
+  'originalLanguage' | 'text' | 'servings' | 'prepMinutes' | 'cookMinutes' | 'totalMinutes' | 'labels' | 'removedLabels' | 'manualLabels' | 'source' | 'flags' | 'nutrition'
 >;
 
 async function uploadJpeg(path: string, blob: Blob) {
@@ -23,14 +23,25 @@ export async function createDraft(opts: {
   via: Draft['via'];
   input: Omit<ImportInput, 'imagePaths'>;
   files: Blob[];
+  /** "Erst mal nur für mich": the edit screen starts with visibility private. */
+  visibility?: Visibility;
   onProgress?: (n: number, total: number) => void;
 }): Promise<string> {
   const draftRef = doc(collection(db, 'drafts'));
   const imagePaths: string[] = [];
   for (let i = 0; i < opts.files.length; i++) {
     opts.onProgress?.(i + 1, opts.files.length);
-    const blob = await compressImage(opts.files[i], IMPORT_MAX_EDGE, IMPORT_JPEG_QUALITY);
-    imagePaths.push(await uploadJpeg(`uploads/${opts.uid}/${draftRef.id}/${i}.jpg`, blob));
+    const file = opts.files[i];
+    const jpeg = await compressImage(file, IMPORT_MAX_EDGE, IMPORT_JPEG_QUALITY);
+    if (jpeg) imagePaths.push(await uploadJpeg(`uploads/${opts.uid}/${draftRef.id}/${i}.jpg`, jpeg));
+    else {
+      // HEIC the browser can't decode: upload as HEIC (correct name + type); the server converts it.
+      const pass = passThroughUpload(file);
+      if (!pass) throw new ImageDecodeError((file as File).name ?? `#${i + 1}`);
+      const path = `uploads/${opts.uid}/${draftRef.id}/${i}.${pass.ext}`;
+      await uploadBytes(ref(storage, path), pass.blob, { contentType: pass.contentType });
+      imagePaths.push(path);
+    }
   }
   const input: ImportInput = { ...opts.input, imagePaths: imagePaths.length ? imagePaths : undefined };
   await setDoc(draftRef, {
@@ -38,6 +49,7 @@ export async function createDraft(opts: {
     status: 'processing',
     via: opts.via,
     input,
+    ...(opts.visibility === 'private' ? { visibility: 'private' } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -52,7 +64,17 @@ export async function setDraftStatus(id: string, status: 'saved' | 'discarded') 
  * Creates a recipe. For imported drafts the recipe id = draft id, so onRecipeCreated can find
  * the draft (result.imageUrl, uploads) — see report.
  */
-export async function createRecipe(opts: { id?: string; data: EditableRecipe; uid: string; name: string; originalImages: string[] }): Promise<string> {
+export async function createRecipe(opts: {
+  id?: string;
+  /** Draft the recipe comes from (recipe id = draftId, or `${draftId}-${n}` for the n-th recipe of a multi-recipe draft). */
+  draftId?: string;
+  data: EditableRecipe;
+  uid: string;
+  name: string;
+  originalImages: string[];
+  visibility?: Visibility;
+}): Promise<string> {
+  const draftId = opts.draftId ?? opts.id;
   const r = opts.id ? doc(db, 'recipes', opts.id) : doc(collection(db, 'recipes'));
   const recipe: Omit<Recipe, 'createdAt' | 'updatedAt' | 'version'> & Record<string, unknown> = {
     ...opts.data,
@@ -64,27 +86,41 @@ export async function createRecipe(opts: { id?: string; data: EditableRecipe; ui
     commentCount: 0,
     deletedAt: null,
     deletedBy: null,
+    visibility: opts.visibility ?? 'family',
     // version is initialised by onRecipeCreated; draftId lets it find the draft's image + uploads
-    ...(opts.id ? { draftId: opts.id } : {}),
+    ...(draftId ? { draftId } : {}),
   };
+  if (recipe.nutrition == null) delete recipe.nutrition;
   await setDoc(r, { ...recipe, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   return r.id;
+}
+
+/** Which translations (de/en/ar except the original's own language) are still empty. */
+export function missingTranslations(r: Pick<Recipe, 'text' | 'originalLanguage'>): Lang[] {
+  return (['de', 'en', 'ar'] as Lang[]).filter((l) => l !== r.originalLanguage && !r.text[l]?.title?.trim());
 }
 
 /**
  * Manual recipes (no draft → no AI pipeline): translate the original after saving and fill in
  * text.de/en/ar that are still empty (never overwrites a translation the user wrote).
+ * Also behind "Translate now" on the recipe page. Returns the languages added.
+ * Flow: this → callable translateRecipe (functions/src/translate.ts) → translateRecipeText (functions/src/ai/translate.ts).
  */
-export async function autoTranslateRecipe(id: string, data: EditableRecipe): Promise<void> {
-  const targets = (['de', 'en', 'ar'] as Lang[]).filter((l) => l !== data.originalLanguage);
-  const isEmpty = (t: Recipe['text'][Lang] | undefined) => !t?.title?.trim();
-  if (!targets.some((l) => isEmpty(data.text[l]))) return;
+export async function autoTranslateRecipe(id: string, data: Pick<Recipe, 'text' | 'originalLanguage'>): Promise<Lang[]> {
+  const targets = missingTranslations(data);
+  if (!targets.length) return [];
   const res = await call('translateRecipe', { text: data.text.original, from: data.originalLanguage }, { timeout: AI_CALL_TIMEOUT });
   const cur = (await getDoc(doc(db, 'recipes', id))).data() as Recipe | undefined;
-  if (!cur || cur.deletedAt) return;
+  if (!cur || cur.deletedAt) return [];
   const upd: Record<string, unknown> = {};
-  for (const l of targets) if (isEmpty(cur.text?.[l]) && res[l]?.title) upd[`text.${l}`] = res[l];
+  for (const l of missingTranslations(cur)) if (res[l]?.title) upd[`text.${l}`] = res[l];
   if (Object.keys(upd).length) await updateDoc(doc(db, 'recipes', id), { ...upd, updatedAt: serverTimestamp() });
+  return Object.keys(upd).map((k) => k.slice(5) as Lang);
+}
+
+/** Shares a private ("try first") recipe with the family. Author, date and everything else stay. */
+export async function publishRecipe(id: string) {
+  await updateDoc(doc(db, 'recipes', id), { visibility: 'family', publishedAt: serverTimestamp(), updatedAt: serverTimestamp() });
 }
 
 export async function updateRecipe(id: string, data: Partial<EditableRecipe> & { mainImage?: string | null }) {
@@ -119,6 +155,8 @@ export async function savePrivateNote(uid: string, recipeId: string, text: strin
 /** Uploads a compressed photo for comments / main image. */
 export async function uploadDisplayPhoto(path: string, file: Blob) {
   const blob = await compressImage(file, DISPLAY_MAX_EDGE, DISPLAY_JPEG_QUALITY);
+  // Shown in the app as-is, so it must be a JPEG the browser could make (no HEIC pass-through here).
+  if (!blob) throw new ImageDecodeError((file as File).name ?? '');
   return uploadJpeg(path, blob);
 }
 

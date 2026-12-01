@@ -4,6 +4,7 @@ import { onDocumentCreated, onDocumentUpdatedWithAuthContext } from 'firebase-fu
 import { logger } from 'firebase-functions';
 import { db, bucket, FieldValue } from './lib/firebase';
 import { safeFetch } from './lib/fetch';
+import { IMPORT_ORIGINAL, normalizeImage } from './lib/aiImage';
 import { detectImageType, stableStringify } from './lib/util';
 import {
   MAIN_IMAGE, THUMB_IMAGE, THUMB_SOURCE_MAX_BYTES, NotAnImageError,
@@ -15,7 +16,8 @@ import type { Draft, Recipe } from '@shared/types';
 const MAIN_IMAGE_MAX = 15 * 1024 * 1024;
 
 /** Fields whose change alone never creates a version (counters/bookkeeping). */
-export const SYSTEM_FIELDS = ['commentCount', 'cookedCount', 'version', 'updatedAt', 'updatedBy', 'thumbImage', 'thumbFor'];
+// visibility/publishedAt: sharing a private recipe (or the visibility backfill) is not a content change.
+export const SYSTEM_FIELDS = ['commentCount', 'cookedCount', 'version', 'updatedAt', 'updatedBy', 'thumbImage', 'thumbFor', 'visibility', 'publishedAt'];
 const TRASH_FIELDS = ['deletedAt', 'deletedBy'];
 
 function extOf(path: string): string {
@@ -33,7 +35,21 @@ async function copyFile(from: string, to: string): Promise<boolean> {
   }
 }
 
-export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}', memory: '512MiB', timeoutSeconds: 120 }, async (event) => {
+/** HEIC/AVIF upload → JPEG original; if conversion fails the file is kept as it is. Returns the stored path. */
+async function convertToJpeg(from: string, to: string): Promise<string | null> {
+  try {
+    const [buf] = await bucket().file(from).download();
+    const { data } = await normalizeImage(buf, { base: IMPORT_ORIGINAL, maxB64: 20_000_000 });
+    await bucket().file(to).save(data, { contentType: 'image/jpeg', resumable: false });
+    return to;
+  } catch (e) {
+    logger.warn('Original photo conversion failed', { from, error: String(e) });
+    const keep = to.replace(/\.jpg$/, `.${extOf(from)}`);
+    return (await copyFile(from, keep)) ? keep : null;
+  }
+}
+
+export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}', memory: '1GiB', timeoutSeconds: 120 }, async (event) => {
   const snap = event.data;
   if (!snap) return;
   const id = event.params.recipeId;
@@ -48,6 +64,12 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
     if (typeof p !== 'string' || p.includes('..')) continue;
     if (p.startsWith(originalPrefix)) originals.push(p);
     else if (p.startsWith(uploadsPrefix)) {
+      if (/^(heic|heif|avif)$/.test(extOf(p))) {
+        // Browsers (except Safari) can't show HEIC/AVIF: keep the original as a full-quality JPEG instead.
+        const stored = await convertToJpeg(p, `${originalPrefix}${i}.jpg`);
+        if (stored) originals.push(stored);
+        continue;
+      }
       const to = `${originalPrefix}${i}.${extOf(p)}`;
       if (await copyFile(p, to)) originals.push(to);
     }
@@ -99,6 +121,8 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
     if (c.version == null) write.version = 1;
     for (const k of ['labels', 'removedLabels', 'manualLabels', 'flags'] as const) if (!Array.isArray(c[k])) write[k] = [];
     if (c.deletedAt === undefined) write.deletedAt = null;
+    // Older clients don't send visibility; list queries need the field (where visibility == 'family').
+    if (c.visibility !== 'private' && c.visibility !== 'family') write.visibility = 'family';
     tx.update(snap.ref, write);
   });
 

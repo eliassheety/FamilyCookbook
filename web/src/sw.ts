@@ -23,7 +23,13 @@ self.addEventListener('fetch', (event: FetchEvent) => {
     (async () => {
       try {
         const form = await event.request.formData();
-        const files = form.getAll('images').filter((f): f is File => f instanceof File && f.size > 0);
+        // Materialise the bytes now: File handles of the share POST can't be read later from IndexedDB on some phones.
+        const files = await Promise.all(
+          form
+            .getAll('images')
+            .filter((f): f is File => f instanceof File && f.size > 0)
+            .map(async (f) => new Blob([await f.arrayBuffer()], { type: f.type || (/\.(heic|heif)$/i.test(f.name) ? 'image/heic' : '') })),
+        );
         const str = (k: string) => {
           const v = form.get(k);
           return typeof v === 'string' && v.trim() ? v.trim() : undefined;

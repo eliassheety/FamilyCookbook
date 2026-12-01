@@ -47,7 +47,7 @@ export function VersionHistory({ recipeId }: { recipeId: string }) {
                   await updateRecipe(recipeId, {
                     originalLanguage: s.originalLanguage, text: s.text, servings: s.servings ?? null, prepMinutes: s.prepMinutes ?? null,
                     cookMinutes: s.cookMinutes ?? null, totalMinutes: s.totalMinutes ?? null, labels: s.labels, removedLabels: s.removedLabels,
-                    manualLabels: s.manualLabels, source: s.source, flags: s.flags ?? [], mainImage: s.mainImage ?? null,
+                    manualLabels: s.manualLabels, source: s.source, flags: s.flags ?? [], mainImage: s.mainImage ?? null, nutrition: s.nutrition ?? null,
                   });
                   toast(t('recipe.restored'));
                 } catch (e) {

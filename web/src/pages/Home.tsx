@@ -36,6 +36,7 @@ export default function Home() {
   const author = params.get('a');
   const source = params.get('s');
   const favoritesOnly = params.get('f') === '1';
+  const privateOnly = params.get('p') === '1';
 
   const update = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -51,23 +52,25 @@ export default function Home() {
     update({ l: f.labels.join(',') || null, a: f.author, s: f.source, f: f.favoritesOnly ? '1' : null });
     setSheet(false);
   };
-  const clearAll = () => update({ l: null, a: null, s: null, f: null, q: null });
+  const clearAll = () => update({ l: null, a: null, s: null, f: null, q: null, p: null });
 
   const live = useMemo(() => recipes.filter((r) => !r.deletedAt).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt)), [recipes]);
+  // My private "try first" recipes (nobody else gets them from Firestore).
+  const mine = useMemo(() => live.filter((r) => r.visibility === 'private' && r.addedBy === user.uid), [live, user.uid]);
   const base = { labels: active, author, source, favoritesOnly, favoriteIds };
   const results = useMemo(
-    () => filterRecipes(live, { query: q, ...base }),
+    () => filterRecipes(privateOnly ? mine : live, { query: q, ...base }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [live, q, params, favoriteIds],
+    [live, mine, q, params, favoriteIds],
   );
   // Same filters without the text query – used to suggest labels while typing.
   const withoutQuery = useMemo(
-    () => (q ? filterRecipes(live, { query: '', ...base }) : results),
+    () => (q ? filterRecipes(privateOnly ? mine : live, { query: '', ...base }) : results),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [live, q, params, favoriteIds, results],
   );
 
-  const filterCount = active.length + (author ? 1 : 0) + (source ? 1 : 0) + (favoritesOnly ? 1 : 0);
+  const filterCount = active.length + (author ? 1 : 0) + (source ? 1 : 0) + (favoritesOnly ? 1 : 0) + (privateOnly ? 1 : 0);
   const filtering = filterCount > 0 || q.trim().length > 0;
 
   const labelHits = useMemo(() => matchLabels(q, labels, facetCounts(withoutQuery), active, 4), [q, labels, withoutQuery, active]);
@@ -76,12 +79,16 @@ export default function Home() {
     [filtering, results, labelById, active, now],
   );
 
-  const quick = useMemo<('fav' | (typeof suggestions)[number])[]>(
-    () => [...(!favoritesOnly && favoriteIds.size > 0 && !filtering ? (['fav'] as const) : []), ...suggestions],
-    [favoritesOnly, favoriteIds.size, filtering, suggestions],
+  const quick = useMemo<('fav' | 'mine' | (typeof suggestions)[number])[]>(
+    () => [
+      ...(!privateOnly && mine.length > 0 && !filtering ? (['mine'] as const) : []),
+      ...(!favoritesOnly && favoriteIds.size > 0 && !filtering ? (['fav'] as const) : []),
+      ...suggestions,
+    ],
+    [privateOnly, mine.length, favoritesOnly, favoriteIds.size, filtering, suggestions],
   );
   const barRef = useRef<HTMLDivElement>(null);
-  const shown = useLineClamp(barRef, quick.length, `${lang}|${quick.map((x) => (x === 'fav' ? x : `${x.id}:${x.count}`)).join(',')}|${filterCount}`);
+  const shown = useLineClamp(barRef, quick.length, `${lang}|${quick.map((x) => (typeof x === 'string' ? x : `${x.id}:${x.count}`)).join(',')}|${filterCount}`);
 
   const showShelves = !filtering && live.length >= SHELF_MIN;
   const fresh = useMemo(() => (showShelves ? newRecipes(live, now).slice(0, 10) : []), [showShelves, live, now]);
@@ -152,6 +159,24 @@ export default function Home() {
         </div>
       ) : (
         <>
+          {!filtering && mine.length > 0 && (
+            <section className="shelf shelf-private" aria-labelledby="private-h">
+              <div className="shelf-head">
+                <h2 id="private-h">
+                  <Icon name="lock" size={20} /> {t('privacy.section')}
+                </h2>
+                <span className="shelf-note">{t('privacy.sectionHint')}</span>
+              </div>
+              <ul className="shelf-track" data-carousel>
+                {mine.map((r) => (
+                  <li key={r.id}>
+                    <RecipeCard recipe={r} layout="mini" />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {fresh.length > 0 && (
             <section className="shelf shelf-new" aria-labelledby="new-h">
               <div className="shelf-head">
@@ -217,7 +242,11 @@ export default function Home() {
                 {filterCount > 0 && <span className="pill">{filterCount}</span>}
               </button>
               {quick.slice(0, shown).map((q) =>
-                q === 'fav' ? (
+                q === 'mine' ? (
+                  <button key="mine" type="button" className="chip chip-private" aria-pressed={false} onClick={() => update({ p: '1' })}>
+                    <Icon name="lock" size={18} /> {t('privacy.filter')}
+                  </button>
+                ) : q === 'fav' ? (
                   <button key="fav" type="button" className="chip chip-fav" aria-pressed={false} onClick={() => update({ f: '1' })}>
                     <Icon name="heart" size={18} /> {t('home.favorites')}
                   </button>
@@ -239,6 +268,14 @@ export default function Home() {
                     <Icon name="search" size={16} />
                     <span dir="auto">{iso(q.trim())}</span>
                     <button type="button" className="chip-x" onClick={() => update({ q: null })} aria-label={`${t('common.remove')}: ${q}`}>
+                      ×
+                    </button>
+                  </span>
+                )}
+                {privateOnly && (
+                  <span className="chip chip-plain">
+                    <Icon name="lock" size={16} /> {t('privacy.filter')}
+                    <button type="button" className="chip-x" onClick={() => update({ p: null })} aria-label={`${t('common.remove')}: ${t('privacy.filter')}`}>
                       ×
                     </button>
                   </span>

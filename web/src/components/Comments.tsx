@@ -6,6 +6,7 @@ import { db } from '../firebase';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
 import { uploadDisplayPhoto } from '../data/api';
+import { uploadErrorMessage } from '../lib/image';
 import { tsToDate, type CommentDoc } from '../data/types';
 import { extractMentions, splitMentions } from '../lib/mentions';
 import { intlLocale } from '../i18n';
@@ -154,7 +155,7 @@ export function Comments({ recipeId, comments }: { recipeId: string; comments: C
       setFiles([]);
       setShowPhotos(false);
     } catch (e) {
-      toast(t('common.error', { message: errorMessage(e) }), 'error');
+      toast(uploadErrorMessage(e, t), 'error');
     } finally {
       setBusy(false);
     }

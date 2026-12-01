@@ -16,10 +16,9 @@ import { useToast } from '../components/Toast';
 function CollectionTile({ c, owner }: { c: CollectionDoc; owner?: string }) {
   const { t } = useTranslation();
   const { recipeById } = useCookbook();
-  const covers = c.recipeIds
-    .map((id) => recipeById.get(id))
-    .filter((r) => r && !r.deletedAt)
-    .map((r) => cardImagePath(r!) ?? r!.originalImages[0])
+  const visible = c.recipeIds.map((id) => recipeById.get(id)).filter((r): r is NonNullable<typeof r> => !!r && !r.deletedAt);
+  const covers = visible
+    .map((r) => cardImagePath(r) ?? r.originalImages[0])
     .filter(Boolean)
     .slice(0, 3) as string[];
   return (
@@ -30,7 +29,7 @@ function CollectionTile({ c, owner }: { c: CollectionDoc; owner?: string }) {
       <div>
         <h3 dir="auto">{c.name}</h3>
         <small>
-          {t('collections.recipes', { count: c.recipeIds.length })}
+          {t('collections.recipes', { count: visible.length })}
           {owner ? ` · ${t('collections.by', { name: owner })}` : c.sharedWith.length ? ` · ${t('collections.sharedWith')} ${c.sharedWith.length}` : ''}
         </small>
       </div>

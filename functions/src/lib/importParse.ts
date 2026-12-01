@@ -40,3 +40,10 @@ export function normalizeImportFields(body: Record<string, unknown>): { url?: st
   }
   return { url, text };
 }
+
+/** Optional recipe name from the Shortcut ("name" or "title"); one line, max 200 chars. */
+export function importName(body: Record<string, unknown>): string | undefined {
+  const raw = cleanString(body.name, 1000) ?? cleanString(body.title, 1000);
+  const one = raw?.replace(/\s+/g, ' ').trim().slice(0, 200);
+  return one || undefined;
+}

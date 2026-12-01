@@ -2,7 +2,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
-import { createSuggestion, updateRecipe, type EditableRecipe } from '../data/api';
+import { createSuggestion, publishRecipe, updateRecipe, type EditableRecipe } from '../data/api';
 import type { RecipeDoc } from '../data/types';
 import { iso } from '../lib/recipeText';
 import { PageHeader } from '../components/Layout';
@@ -23,6 +23,7 @@ export function toEditable(r: RecipeDoc): EditableRecipe {
     manualLabels: r.manualLabels ?? [],
     source: { ...r.source },
     flags: r.flags ?? [],
+    nutrition: r.nutrition ?? null,
   };
 }
 
@@ -38,7 +39,8 @@ export default function RecipeEditPage() {
   if (!recipesLoaded) return <Spinner />;
   if (!recipe || recipe.deletedAt) return <NotFound text={t('recipe.notFound')} />;
 
-  const canEdit = recipe.addedBy === user.uid || isAdmin;
+  const isOwnPrivate = recipe.visibility === 'private' && recipe.addedBy === user.uid;
+  const canEdit = recipe.addedBy === user.uid || (isAdmin && recipe.visibility !== 'private');
   const authorName = personByUid.get(recipe.addedBy)?.name ?? recipe.addedByName;
 
   return (
@@ -49,10 +51,14 @@ export default function RecipeEditPage() {
         mode={canEdit ? 'direct' : 'suggest'}
         authorName={authorName}
         sourcePhotos={recipe.originalImages}
-        onSave={async (data, message) => {
+        visibility={isOwnPrivate ? 'private' : undefined}
+        onSave={async (data, message, visibility) => {
           if (canEdit) {
             await updateRecipe(id, data);
-            toast(t('edit.saved'));
+            if (isOwnPrivate && visibility === 'family') {
+              await publishRecipe(id);
+              toast(t('privacy.shared'));
+            } else toast(t('edit.saved'));
           } else {
             const { text, servings, prepMinutes, cookMinutes, totalMinutes, labels, source } = data;
             await createSuggestion({

@@ -6,11 +6,15 @@ import { requireMember, reqString, reqDocId } from './lib/auth';
 import {
   asLang, detectImageType, generateToken, hashToken, isBase64, parseBearer, rateLimitStep, splitBase64Images,
 } from './lib/util';
-import { normalizeImportFields, parseBody } from './lib/importParse';
+import { importName, normalizeImportFields, parseBody } from './lib/importParse';
+import { IMPORT_ORIGINAL, normalizeImage } from './lib/aiImage';
 import type { Draft, ImportInput, ImportToken, Lang } from '@shared/types';
 
 const MAX_IMAGES = 6;
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/** Per photo (decoded bytes). The Shortcut shrinks photos to 2000 px JPEG (~1 MB) first. */
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+/** Whole request body. Cloud Run rejects HTTP/1 requests over 32 MiB before the function runs — stay below. */
+export const MAX_BODY_BYTES = 30 * 1024 * 1024;
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 60 * 60 * 1000;
 const MAX_TOKENS_PER_USER = 10;
@@ -20,13 +24,18 @@ const MSG: Record<string, Record<Lang, string>> = {
   empty: { de: 'Nichts zum Importieren gefunden', en: 'Nothing to import', ar: 'لا يوجد شيء للاستيراد' },
   bad: { de: 'Ungültige Anfrage', en: 'Invalid request', ar: 'طلب غير صالح' },
   tooMany: { de: 'Zu viele Importe – bitte später erneut versuchen', en: 'Too many imports – try again later', ar: 'عمليات استيراد كثيرة – حاول لاحقاً' },
-  image: { de: 'Bild ungültig oder zu groß (max. 6 Bilder, je 8 MB)', en: 'Invalid or too large image (max 6 images, 8 MB each)', ar: 'صورة غير صالحة أو كبيرة جداً (حد أقصى 6 صور، 8 ميغابايت لكل منها)' },
+  image: { de: 'Bild ungültig oder zu groß (max. 6 Bilder, je 4 MB)', en: 'Invalid or too large image (max 6 images, 4 MB each)', ar: 'صورة مش صالحة أو كبيرة كتير (بالكتير 6 صور، كل وحدة 4 ميغا)' },
+  tooBig: {
+    de: 'Zu viele oder zu große Fotos auf einmal (zusammen max. 30 MB) – bitte weniger Fotos teilen.',
+    en: 'Too many or too large photos at once (30 MB in total at most) – please share fewer photos.',
+    ar: 'صور كتير أو كبيرة كتير مرة وحدة (بالكتير 30 ميغا كلها سوا) – شارك صور أقل.',
+  },
   error: { de: 'Fehler beim Speichern', en: 'Error while saving', ar: 'حدث خطأ أثناء الحفظ' },
 };
 const UNAUTH = 'Ungültiger oder widerrufener Import-Schlüssel / Invalid or revoked import token';
 
 export const importHttp = onRequest(
-  { invoker: 'public', memory: '512MiB', timeoutSeconds: 60, maxInstances: 5 },
+  { invoker: 'public', memory: '1GiB', timeoutSeconds: 120, maxInstances: 5 }, // HEIC decoding (WASM) needs memory
   async (req, res) => {
     let lang: Lang = 'de';
     const reply = (status: number, ok: boolean, msgKey: keyof typeof MSG | null, extra: Record<string, unknown> = {}, raw?: string) =>
@@ -67,9 +76,12 @@ export const importHttp = onRequest(
     });
     if (!allowed) return void reply(429, false, 'tooMany');
 
+    const rawLen = (req as { rawBody?: Buffer }).rawBody?.length ?? Number(req.headers['content-length'] ?? 0);
+    if (rawLen > MAX_BODY_BYTES) return void reply(413, false, 'tooBig');
     const body = parseBody(req.body, (req as { rawBody?: Buffer }).rawBody);
     if (!body) return void reply(400, false, 'bad');
     const { url, text } = normalizeImportFields(body);
+    const name = importName(body);
     const b64 = splitBase64Images(body.images);
     if (b64.length > MAX_IMAGES) return void reply(400, false, 'image');
     const images: { data: Buffer; mediaType: string; ext: string }[] = [];
@@ -77,8 +89,16 @@ export const importHttp = onRequest(
       if (!isBase64(s) || s.length > Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4) return void reply(400, false, 'image');
       const data = Buffer.from(s, s.includes('-') || s.includes('_') ? 'base64url' : 'base64');
       const type = detectImageType(data);
-      if (!type || data.length > MAX_IMAGE_BYTES) return void reply(400, false, 'image');
-      images.push({ data, ...type });
+      if (!type) return void reply(400, false, 'image');
+      if (data.length > MAX_IMAGE_BYTES) return void reply(413, false, 'image');
+      // Any format (HEIC from iPhones too) → EXIF-rotated JPEG ≤ 2400 px, so browsers can show the originals.
+      try {
+        const jpg = await normalizeImage(data, { base: IMPORT_ORIGINAL, maxB64: 8_000_000 });
+        images.push({ data: jpg.data, mediaType: 'image/jpeg', ext: 'jpg' });
+      } catch (e) {
+        logger.warn('importHttp: image not decodable', { error: String(e) });
+        return void reply(400, false, 'image');
+      }
     }
     if (!url && !text && !images.length) return void reply(400, false, 'empty');
 
@@ -93,6 +113,7 @@ export const importHttp = onRequest(
       const input: ImportInput = {};
       if (url) input.url = url;
       if (text) input.text = text;
+      if (name) input.name = name;
       if (imagePaths.length) input.imagePaths = imagePaths;
       const draft: Omit<Draft, 'createdAt' | 'updatedAt'> & Record<string, unknown> = {
         ownerUid: tok.uid,

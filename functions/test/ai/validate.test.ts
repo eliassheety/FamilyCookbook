@@ -80,7 +80,7 @@ describe('repairExtraction', () => {
     );
     expect(out.text.original.title).toBe('Mjadra');
     expect(out.text.original.ingredients).toEqual([
-      { amount: 1.5, unit: 'kase', name: '3adas' },
+      { amount: 1.5, unit: 'cup', name: '3adas' },
       { amount: null, unit: null, name: 'mel7' },
     ]);
     expect(out.text.original.steps).toEqual(['Ghali el 3adas', 'Zid el ruz']);

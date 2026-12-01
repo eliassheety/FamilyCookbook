@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import type { Draft, Lang, RecipeText, SourceLang, SourceType, UncertainFlag } from '@shared/types';
+import type { Draft, Lang, Nutrition, RecipeText, SourceLang, SourceType, UncertainFlag, Visibility } from '@shared/types';
 import type { EditableRecipe } from '../data/api';
 import { AI_CALL_TIMEOUT, call } from '../firebase';
 import { replaceInField } from '../lib/fieldPath';
@@ -12,6 +12,8 @@ import { StorageImage } from './StorageImage';
 import { Lightbox } from './Lightbox';
 import { Icon } from './Icon';
 import { errorMessage } from './States';
+import { NutritionEditor } from './Nutrition';
+import { aiErrorMessage } from '../lib/aiErrors';
 
 type Tab = 'original' | Lang;
 const SOURCE_LANGS: SourceLang[] = ['de', 'en', 'ar', 'ar-Latn', 'other'];
@@ -23,7 +25,9 @@ function clean(t: RecipeText | undefined): RecipeText | undefined {
   return {
     ...t,
     title: t.title.trim(),
-    ingredients: t.ingredients.filter((i) => i.name.trim() || i.amount != null),
+    ingredients: t.ingredients
+      .filter((i) => i.name.trim() || i.amount != null)
+      .map(({ amountMax, ...i }) => (amountMax != null && i.amount != null && amountMax > i.amount ? { ...i, amountMax } : i)),
     steps: t.steps.map((s) => s.trim()).filter(Boolean),
   };
 }
@@ -46,6 +50,8 @@ export function RecipeEditor({
   duplicates = [],
   onSave,
   footerExtra,
+  visibility: initialVisibility,
+  header,
 }: {
   initial: EditableRecipe;
   mode: 'new' | 'direct' | 'suggest';
@@ -54,10 +60,14 @@ export function RecipeEditor({
   sourceText?: string;
   warnings?: string[];
   duplicates?: NonNullable<Draft['possibleDuplicates']>;
-  onSave: (data: EditableRecipe, message?: string) => Promise<void>;
+  onSave: (data: EditableRecipe, message?: string, visibility?: Visibility) => Promise<void>;
   footerExtra?: React.ReactNode;
+  /** Shows the "Who can see it?" choice: for new recipes, and for the author's own private recipe (switch = share). */
+  visibility?: Visibility;
+  /** Extra content above the form (e.g. the multi-recipe switcher). */
+  header?: React.ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [data, setData] = useState<EditableRecipe>(initial);
   const [tab, setTab] = useState<Tab>('original');
   const [originalDirty, setOriginalDirty] = useState(false);
@@ -67,6 +77,8 @@ export function RecipeEditor({
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [visibility, setVisibility] = useState<Visibility | undefined>(initialVisibility);
+  const uiLang = i18n.language as Lang;
 
   const tabs = useMemo<Tab[]>(() => ['original', ...(['de', 'en', 'ar'] as Lang[]).filter((l) => l !== data.originalLanguage)], [data.originalLanguage]);
   const hasSource = sourcePhotos.length > 0 || !!sourceText;
@@ -91,7 +103,7 @@ export function RecipeEditor({
       setData((d) => ({ ...d, text: { original: d.text.original, de: res.de, en: res.en, ar: d.originalLanguage === 'ar' ? undefined : (res.ar ?? d.text.ar) } }));
       setOriginalDirty(false);
     } catch (e) {
-      setErr(errorMessage(e));
+      setErr(aiErrorMessage(e, t));
     } finally {
       setTranslating(false);
     }
@@ -106,7 +118,7 @@ export function RecipeEditor({
     setSaving(true);
     setErr(null);
     try {
-      await onSave(cleanRecipe(data), message.trim() || undefined);
+      await onSave(cleanRecipe(data), message.trim() || undefined, visibility);
     } catch (e) {
       setErr(errorMessage(e));
       setSaving(false);
@@ -116,6 +128,7 @@ export function RecipeEditor({
   const tabLabel = (tb: Tab) => (tb === 'original' ? t('edit.original') : t(`edit.langs.${tb}`));
   const currentText: RecipeText = tab === 'original' ? data.text.original : (data.text[tab] ?? emptyText());
   const textDir = tab === 'original' ? dirFor(data.originalLanguage) : dirFor(tab);
+  const unitLang: Lang = tab !== 'original' ? tab : data.originalLanguage === 'de' || data.originalLanguage === 'en' || data.originalLanguage === 'ar' ? data.originalLanguage : uiLang;
   const textLang = tab === 'original' ? (data.originalLanguage === 'ar-Latn' ? 'ar-Latn' : data.originalLanguage === 'other' ? '' : data.originalLanguage) : tab;
 
   const sourcePanel = hasSource && (
@@ -178,6 +191,7 @@ export function RecipeEditor({
         </button>
       )}
 
+      {header}
       <div className="editor-columns">
         {sourcePanel}
         <form
@@ -243,6 +257,7 @@ export function RecipeEditor({
             lang={textLang}
             flags={tab === 'original' ? data.flags : []}
             onResolveFlag={tab === 'original' ? resolveFlag : undefined}
+            unitLang={unitLang}
           />
 
           <fieldset className="group">
@@ -266,6 +281,13 @@ export function RecipeEditor({
               </label>
             </div>
           </fieldset>
+
+          <NutritionEditor
+            value={data.nutrition}
+            servings={data.servings}
+            onChange={(n: Nutrition | null) => setData((d) => ({ ...d, nutrition: n }))}
+            text={() => cleanRecipe(data).text[uiLang === 'ar' ? 'en' : uiLang] ?? cleanRecipe(data).text.de ?? cleanRecipe(data).text.en ?? cleanRecipe(data).text.original}
+          />
 
           <fieldset className="group">
             <legend>{t('edit.labels')}</legend>
@@ -308,6 +330,25 @@ export function RecipeEditor({
               <span>{t('edit.suggestMessage', { name: authorName ?? '' })}</span>
               <textarea rows={2} value={message} onChange={(e) => setMessage(e.target.value)} dir="auto" />
             </label>
+          )}
+
+          {visibility && mode !== 'suggest' && (
+            <fieldset className="group visibility-choice">
+              <legend>{t('privacy.legend')}</legend>
+              <label className={`choice-row${visibility === 'family' ? ' is-on' : ''}`}>
+                <input type="radio" name="visibility" checked={visibility === 'family'} onChange={() => setVisibility('family')} />
+                <Icon name="users" />
+                <span>{t('privacy.family')}</span>
+              </label>
+              <label className={`choice-row${visibility === 'private' ? ' is-on' : ''}`}>
+                <input type="radio" name="visibility" checked={visibility === 'private'} onChange={() => setVisibility('private')} />
+                <Icon name="lock" />
+                <span>
+                  {t('privacy.privateToggle')}
+                  <small>{t('privacy.privateHint')}</small>
+                </span>
+              </label>
+            </fieldset>
           )}
 
           {err && <p className="form-error">{t('common.error', { message: err })}</p>}

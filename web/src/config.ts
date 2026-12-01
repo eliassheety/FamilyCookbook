@@ -4,7 +4,7 @@ export const SHORTCUT_ICLOUD_URL = '';
 export const FUNCTIONS_REGION = 'europe-west3';
 
 /** Upload limits (see docs/ARCHITECTURE.md). */
-export const IMPORT_MAX_EDGE = 2400; // px, keeps handwriting legible for OCR
+export const IMPORT_MAX_EDGE = 2000; // px, keeps handwriting legible; the server shrinks further for the AI
 export const IMPORT_JPEG_QUALITY = 0.9;
 export const DISPLAY_MAX_EDGE = 1600; // px, comment + main photos
 export const DISPLAY_JPEG_QUALITY = 0.8;

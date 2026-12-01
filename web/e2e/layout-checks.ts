@@ -10,7 +10,7 @@ export interface LayoutOptions {
 }
 
 export interface Violation {
-  check: 'overflow' | 'h-scroll' | 'clipped-text' | 'clipped-placeholder' | 'tap-target' | 'bottom-nav' | 'dir';
+  check: 'overflow' | 'h-scroll' | 'clipped-text' | 'clipped-placeholder' | 'clipped-value' | 'tap-target' | 'bottom-nav' | 'dir';
   element: string;
   detail: string;
 }
@@ -144,13 +144,36 @@ export function runLayoutChecks(opts: LayoutOptions): Violation[] {
   // 6. cut placeholders in empty inputs
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
+  // Use getBoundingClientRect() minus border and padding: in Chromium 159+, HTMLInputElement.clientWidth
+  // excludes padding (unlike DIV), so `clientWidth - padding` would subtract padding twice.
+  const inputContentWidth = (el: HTMLElement, s: CSSStyleDeclaration) =>
+    el.getBoundingClientRect().width -
+    parseFloat(s.borderLeftWidth) -
+    parseFloat(s.borderRightWidth) -
+    parseFloat(s.paddingLeft) -
+    parseFloat(s.paddingRight);
   for (const el of visible.filter((e) => e.matches('input[placeholder]:not([type=checkbox]):not([type=radio]), textarea[placeholder]')) as HTMLInputElement[]) {
     if (el.value || el.tagName === 'TEXTAREA') continue;
     const s = getComputedStyle(el);
     ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     const need = ctx.measureText(el.placeholder).width;
-    const avail = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - (el.type === 'search' ? 0 : 0);
+    const avail = inputContentWidth(el, s);
     if (need > avail + 1) out.push({ check: 'clipped-placeholder', element: describe(el), detail: `placeholder "${el.placeholder}" needs ${Math.ceil(need)}px, field has ${Math.floor(avail)}px` });
+  }
+
+  // 6b. short fields that must show their whole content (data-fit: ingredient amount + unit, e.g. "1 ½–2", "Würfel"):
+  // the placeholder (label) AND the current value must fit — "Amou" for "Amount" is a bug.
+  for (const el of visible.filter((e) => e.matches('input[data-fit]')) as HTMLInputElement[]) {
+    const s = getComputedStyle(el);
+    ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const avail = inputContentWidth(el, s);
+    for (const [what, text] of [['placeholder', el.placeholder], ['value', el.value]] as const) {
+      if (!text) continue;
+      // An unreadable entry the user is still fixing is marked (aria-invalid + message) – it may scroll.
+      if (what === 'value' && el.getAttribute('aria-invalid') === 'true') continue;
+      const need = ctx.measureText(text).width;
+      if (need > avail + 1) out.push({ check: what === 'value' ? 'clipped-value' : 'clipped-placeholder', element: describe(el), detail: `${what} "${text}" needs ${Math.ceil(need)}px, field has ${Math.floor(avail)}px` });
+    }
   }
 
   // 7. tap targets

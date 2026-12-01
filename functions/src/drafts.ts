@@ -6,21 +6,29 @@ import { ANTHROPIC_API_KEY } from './lib/config';
 import { db, bucket, FieldValue } from './lib/firebase';
 import { requireMember, reqDocId } from './lib/auth';
 import { fetchHtml } from './lib/fetch';
-import { findDuplicates, slugifyLabelId, withDeadline, LABEL_ID_RE, type DupCandidate } from './lib/util';
+import { findDuplicates, isVisibleTo, slugifyLabelId, withDeadline, LABEL_ID_RE, type DupCandidate } from './lib/util';
 import { AI_LIMIT_MESSAGE, consumeAiQuota, requireAiQuota } from './lib/aiQuota';
 import { extractRecipe } from './ai';
+import { normalizeImage } from './lib/aiImage';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import type { Draft, ExtractionResult, Label, LabelCategory, Recipe } from '@shared/types';
 
-const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // originals are shrunk server-side (lib/aiImage) before the AI sees them
 /** Overall pipeline deadline — below the 300 s function timeout so the catch can still mark the draft failed. */
 export const PIPELINE_DEADLINE_MS = 240_000;
 export const TIMEOUT_MESSAGE = 'Processing took too long — please try again, or enter the recipe manually.';
 const CATEGORIES: LabelCategory[] = ['type', 'cuisine', 'method', 'diet', 'occasion', 'effort', 'ingredient', 'other'];
 
-/** Loads an image for the AI — only from the draft owner's uploads or recipe originals. */
+/** True only for a safe path inside the user's own import uploads (`uploads/{ownerUid}/{draftId}/{file}`). */
+export function isAllowedDraftImagePath(ownerUid: string, path: string): boolean {
+  if (!ownerUid || typeof path !== 'string' || !path || path.length > 500) return false;
+  const seg = path.split('/');
+  return seg.length === 4 && seg[0] === 'uploads' && seg[1] === ownerUid && seg[2].length > 0 && seg[2] !== '..' && seg[3].length > 0 && seg[3] !== '..';
+}
+
+/** Loads an image for the AI — only from the draft owner's own uploads. */
 export async function loadImageFor(ownerUid: string, path: string): Promise<{ data: Buffer; mediaType: string }> {
-  if (path.includes('..') || !(path.startsWith(`uploads/${ownerUid}/`) || /^recipes\/[^/]+\/original\//.test(path))) {
+  if (!isAllowedDraftImagePath(ownerUid, path)) {
     throw new Error(`Image path not allowed: ${path}`);
   }
   const file = bucket().file(path);
@@ -35,14 +43,15 @@ export async function activeLabels(): Promise<(Label & { id: string })[]> {
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Label) }));
 }
 
-/** All non-deleted recipes as duplicate candidates (family-sized dataset). */
-export async function duplicateCandidates(): Promise<DupCandidate[]> {
+/** All non-deleted recipes the draft owner may see (family + own private) as duplicate candidates (family-sized dataset). */
+export async function duplicateCandidates(ownerUid: string): Promise<DupCandidate[]> {
   const snap = await db
     .collection('recipes')
-    .select('text.original.title', 'text.de.title', 'text.en.title', 'text.ar.title', 'source.url', 'deletedAt')
+    .select('text.original.title', 'text.de.title', 'text.en.title', 'text.ar.title', 'source.url', 'deletedAt', 'visibility', 'addedBy')
     .get();
   return snap.docs
     .filter((d) => !d.get('deletedAt'))
+    .filter((d) => isVisibleTo({ visibility: d.get('visibility'), addedBy: d.get('addedBy') }, ownerUid))
     .map((d) => ({
       id: d.id,
       titles: ['original', 'de', 'en', 'ar'].map((k) => d.get(`text.${k}.title`) as string | undefined).filter((t): t is string => !!t),
@@ -101,17 +110,20 @@ async function runPipeline(ref: DocumentReference, draft: Draft): Promise<void> 
     labels,
     dialect: 'lebanese',
     loadImage: (path: string) => loadImageFor(draft.ownerUid, path),
+    prepareImage: (data: Buffer, maxB64: number) => normalizeImage(data, { maxB64 }),
     fetchUrl: fetchHtml,
   });
   // Only keep label ids that are actually active.
   const activeIds = new Set(labels.map((l) => l.id));
   result.labels = (result.labels ?? []).filter((l) => activeIds.has(l));
 
-  const t = result.text ?? ({} as Recipe['text']);
-  const titles = [t.original?.title, t.de?.title, t.en?.title, t.ar?.title].filter((x): x is string => !!x);
-  const possibleDuplicates = findDuplicates(titles, result.source?.url ?? draft.input?.url, await duplicateCandidates());
+  for (const r of result.recipes ?? []) r.labels = (r.labels ?? []).filter((l) => activeIds.has(l));
 
-  await writeProposedLabels(result);
+  const texts = (result.recipes?.length ? result.recipes : [result]).map((r) => r.text ?? ({} as Recipe['text']));
+  const titles = texts.flatMap((t) => [t.original?.title, t.de?.title, t.en?.title, t.ar?.title]).filter((x): x is string => !!x);
+  const possibleDuplicates = findDuplicates(titles, result.source?.url ?? draft.input?.url, await duplicateCandidates(draft.ownerUid));
+
+  if (draft.visibility !== 'private') await writeProposedLabels(result);
 
   await db.runTransaction(async (tx) => {
     const cur = await tx.get(ref);

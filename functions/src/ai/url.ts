@@ -49,8 +49,11 @@ export function findUrls(text: string): string[] {
 /** True if the text is essentially just a URL (plus a few words like "Check this out"). */
 export function isMostlyUrl(text: string): boolean {
   const urls = findUrls(text);
-  if (urls.length !== 1) return false;
-  const rest = text.replace(urls[0], '').replace(/\s+/g, ' ').trim();
+  // the same link pasted twice (share sheets often add it again) still counts as one
+  if (!urls.length || new Set(urls.map((u) => normalizeUrl(u) ?? u)).size !== 1) return false;
+  let rest = text;
+  for (const u of urls) rest = rest.split(u).join(' ');
+  rest = rest.replace(/\s+/g, ' ').trim();
   return rest.length <= 80;
 }
 
