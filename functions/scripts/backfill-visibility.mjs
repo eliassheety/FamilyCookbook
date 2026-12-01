@@ -34,7 +34,7 @@ for (const d of snap.docs) {
       }),
   );
 }
-await Promise.all(writes);
 await writer.close();
+await Promise.all(writes);
 console.log(`visibility backfill: ${updated} of ${snap.size} recipes updated${failed ? ` (${failed} failed)` : ''}`);
 if (failed > 0) process.exit(1);
