@@ -12,7 +12,7 @@
 /* Metric-matched fallbacks prevent layout shift (CLS) while webfonts load on slow mobile networks. */
 @font-face {
   font-family: 'Newsreader Fallback';
-  src: local('Georgia'), local('Times New Roman');
+  src: local('Georgia'), local('Times New Roman'), local('Liberation Serif'), local('DejaVu Serif');
   size-adjust: 88%;
   ascent-override: 102%;
   descent-override: 28%;
@@ -20,7 +20,7 @@
 }
 @font-face {
   font-family: 'Source Sans Fallback';
-  src: local('Arial'), local('Helvetica Neue'), local('Roboto');
+  src: local('Arial'), local('Helvetica Neue'), local('Roboto'), local('Liberation Sans'), local('DejaVu Sans');
   size-adjust: 94%;
   ascent-override: 102%;
   descent-override: 28%;
@@ -674,6 +674,16 @@ textarea:focus {
   font-variation-settings: normal;
   color: var(--accent);
   opacity: 0.32;
+}
+
+/* Keep recipe detail tag rows compact (still 44px tap targets) so localized labels stay
+   in the same row count once Firestore labels hydrate, avoiding layout shift (CLS). */
+.recipe-body > .chips {
+  gap: 6px;
+}
+.recipe-body > .chips .chip {
+  font-size: 0.875rem;
+  padding-inline: 10px 12px;
 }
 
 .recipe-suggestions h2 {
