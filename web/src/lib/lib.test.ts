@@ -167,6 +167,32 @@ describe('flag repair and remapping', async () => {
   });
 });
 
+describe('recipe language selection', async () => {
+  const { availableRecipeLangs, pickRecipeLang } = await import('./recipeText');
+  const txt = (title: string): RecipeText => ({ title, ingredients: [], steps: [] });
+
+  it('lists all available languages in DE/EN/AR order and honours explicit overrides', () => {
+    const r = {
+      originalLanguage: 'de' as const,
+      text: { original: txt('Topfenpalatschinken'), en: txt('Curd crepes'), ar: txt('كريب بالجبنة') },
+    };
+    expect(availableRecipeLangs(r)).toEqual(['de', 'en', 'ar']);
+    expect(pickRecipeLang(r, 'de', null)).toMatchObject({ choice: 'de', isOriginal: true, textLang: 'de' });
+    expect(pickRecipeLang(r, 'de', 'ar')).toMatchObject({ choice: 'ar', isOriginal: false, textLang: 'ar', text: { title: 'كريب بالجبنة' } });
+    expect(pickRecipeLang(r, 'en', 'de')).toMatchObject({ choice: 'de', isOriginal: true, textLang: 'de', text: { title: 'Topfenpalatschinken' } });
+  });
+
+  it('includes an explicit Original choice for Arabizi or other-language recipes', () => {
+    const r = {
+      originalLanguage: 'ar-Latn' as const,
+      text: { original: txt('Mjadra'), de: txt('Linsenreis'), en: txt('Lentil rice'), ar: txt('مجدرة') },
+    };
+    expect(availableRecipeLangs(r)).toEqual(['original', 'de', 'en', 'ar']);
+    expect(pickRecipeLang(r, 'de', null)).toMatchObject({ choice: 'de', isOriginal: false, textLang: 'de' });
+    expect(pickRecipeLang(r, 'de', 'original')).toMatchObject({ choice: 'original', isOriginal: true, textLang: 'ar-Latn' });
+  });
+});
+
 describe('diff', () => {
   it('marks additions and removals', () => {
     expect(diffLines(['a', 'b', 'c'], ['a', 'c', 'd'])).toEqual([
