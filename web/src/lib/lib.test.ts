@@ -193,6 +193,21 @@ describe('recipe language selection', async () => {
   });
 });
 
+describe('pwa auto-reload safety', async () => {
+  const { isSafeToAutoReload } = await import('./pwaUpdate');
+  it('allows reload on browsing screens and defers while editing or typing', () => {
+    expect(isSafeToAutoReload('/', 'BODY')).toBe(true);
+    expect(isSafeToAutoReload('/r/topfenpalatschinken', null)).toBe(true);
+    expect(isSafeToAutoReload('/drafts', 'BODY')).toBe(true);
+    expect(isSafeToAutoReload('/r/topfenpalatschinken/edit', 'BODY')).toBe(false);
+    expect(isSafeToAutoReload('/drafts/abc123', 'BODY')).toBe(false);
+    expect(isSafeToAutoReload('/import', 'BODY')).toBe(false);
+    expect(isSafeToAutoReload('/new', 'BODY')).toBe(false);
+    expect(isSafeToAutoReload('/', 'INPUT')).toBe(false);
+    expect(isSafeToAutoReload('/r/x', 'TEXTAREA')).toBe(false);
+  });
+});
+
 describe('diff', () => {
   it('marks additions and removals', () => {
     expect(diffLines(['a', 'b', 'c'], ['a', 'c', 'd'])).toEqual([

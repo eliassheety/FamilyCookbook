@@ -4,6 +4,7 @@ import './styles/global.css';
 import './styles/theme.css';
 import { i18nReady } from './i18n';
 import { initFirebase } from './firebase';
+import { setupPwaUpdates } from './lib/pwaUpdate';
 import App from './App';
 
 const root = createRoot(document.getElementById('root')!);
@@ -24,10 +25,7 @@ async function start() {
       <App />
     </StrictMode>,
   );
-  if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    const { registerSW } = await import('virtual:pwa-register');
-    registerSW({ immediate: true });
-  }
+  void setupPwaUpdates();
 }
 
 void start();
