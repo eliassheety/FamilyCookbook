@@ -1,7 +1,7 @@
 // URL helpers + default page fetcher.
 
 const TRACKING_PARAMS = new Set([
-  'fbclid', 'gclid', 'dclid', 'msclkid', 'igsh', 'igshid', 'si', 'mc_cid', 'mc_eid', '_ga', '_gl',
+  'fbclid', 'gclid', 'dclid', 'msclkid', 'igsh', 'igshid', 'dmpr', 'ig_rid', 'si', 'mc_cid', 'mc_eid', '_ga', '_gl',
   // TikTok share junk
   '_r', '_t', 'is_from_webapp', 'sender_device', 'is_copy_url', 'share_app_id', 'share_link_id',
 ]);

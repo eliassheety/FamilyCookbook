@@ -38,6 +38,7 @@ describe('urls', () => {
   it('normalizes', () => {
     expect(normalizeUrl('http://www.Chefkoch.de/rezepte/123/x.html?utm_source=a&b=2#top')).toBe('https://chefkoch.de/rezepte/123/x.html?b=2');
     expect(normalizeUrl('https://www.instagram.com/p/ABC/?igsh=xyz')).toBe('https://instagram.com/p/ABC');
+    expect(normalizeUrl('https://www.instagram.com/reel/DRgnG6oCLyj/?dmpr=MWV5OWtzejJxbzBjYQ==&ig_rid=123')).toBe('https://instagram.com/reel/DRgnG6oCLyj');
     expect(normalizeUrl('https://example.com/')).toBe('https://example.com');
     expect(normalizeUrl('ftp://x.com')).toBeNull();
     expect(normalizeUrl('not a url')).toBeNull();

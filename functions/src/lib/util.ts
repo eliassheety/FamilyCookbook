@@ -37,7 +37,7 @@ export function rateLimitStep(
 
 // ───────────── URLs ─────────────
 
-const TRACKING_PARAMS = /^(utm_.*|fbclid|gclid|igshid|igsh|si|mc_cid|mc_eid|ref|ref_src|feature|share_id|s|t)$/i;
+const TRACKING_PARAMS = /^(utm_.*|fbclid|gclid|igshid|igsh|dmpr|ig_rid|si|mc_cid|mc_eid|ref|ref_src|feature|share_id|s|t)$/i;
 
 /** Canonical form for duplicate detection: https, lower host w/o www, no hash, no tracking params, no trailing slash. */
 export function normalizeUrl(raw: string | undefined | null): string | null {
