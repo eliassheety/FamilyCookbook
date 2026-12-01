@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest';
+import { sharedInput, splitUrlAndText } from './shareInbox';
+import { isHeic, passThroughUpload } from './image';
+
+describe('Android share → draft input', () => {
+  it('keeps the title also when there is no text', () => {
+    expect(sharedInput({ title: 'Omas Linzer Torte', url: 'https://x.at/r/1' })).toEqual({ url: 'https://x.at/r/1', text: 'Omas Linzer Torte' });
+  });
+  it('removes every copy of the link from the text', () => {
+    const r = sharedInput({ text: 'Schau mal https://x.at/r/1 lecker!\nhttps://x.at/r/1', url: 'https://x.at/r/1' });
+    expect(r.url).toBe('https://x.at/r/1');
+    expect(r.text).toBe('Schau mal lecker!');
+    expect(splitUrlAndText('https://a.b/c https://a.b/c').text).toBeUndefined();
+  });
+  it('finds the link inside the text and does not duplicate a title that is already there', () => {
+    expect(sharedInput({ title: 'Hummus', text: 'Hummus – so gut https://insta.com/p/1).' })).toEqual({ url: 'https://insta.com/p/1', text: 'Hummus – so gut ).' });
+    expect(sharedInput({ text: 'Rezept: 200 g Mehl' })).toEqual({ url: undefined, text: 'Rezept: 200 g Mehl' });
+  });
+});
+
+describe('photo formats', () => {
+  it('HEIC passes through with the right name and type; others must be re-encoded', () => {
+    const heic = new File([new Uint8Array(4)], 'IMG_1.HEIC', { type: '' });
+    expect(isHeic(heic)).toBe(true);
+    expect(passThroughUpload(heic)).toMatchObject({ ext: 'heic', contentType: 'image/heic' });
+    expect(passThroughUpload(new Blob([new Uint8Array(4)], { type: 'image/heif' }))).toMatchObject({ ext: 'heif', contentType: 'image/heif' });
+    expect(passThroughUpload(new File([new Uint8Array(4)], 'a.avif', { type: 'image/avif' }))).toBeNull();
+    expect(passThroughUpload(new Blob([new Uint8Array(4)], { type: 'application/octet-stream' }))).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import type { ExtractionResult, ImportInput, RecipeSource } from '@shared/types';
-import { callModel, mainModel, resolveClient, systemBlocks, toolInput } from './client';
+import { callModel, mainModel, MissingToolOutputError, resolveClient, systemBlocks, toolInput } from './client';
 import { hasUsableContent, parsePage, type PageInfo } from './page';
 import { buildExtractUserText, EXTRACT_SYSTEM, labelListBlock } from './prompts';
 import { EXTRACT_TOOL } from './schema';
@@ -10,8 +10,13 @@ import type { ExtractContext, LabelLike } from './types';
 export const MAX_IMAGES = 12;
 /** API limit is 5 MB per image (base64). */
 export const MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024;
+/** All photos of one request together (Messages API request limit is 32 MB). */
+export const MAX_TOTAL_IMAGE_BASE64 = 20_000_000;
 export const MAX_SHARED_TEXT = 20_000;
-export const EXTRACT_MAX_TOKENS = 16_000;
+/** Room for several recipes × 3–4 language versions. Stays below the SDK's non-streaming limit (~21k tokens). */
+export const EXTRACT_MAX_TOKENS = 20_000;
+export const MAX_NAME_HINT = 200;
+export const MAX_NOTE_HINT = 500;
 
 const PLATFORM_NAME: Record<Platform, string> = {
   instagram: 'Instagram',
@@ -101,11 +106,23 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   // ── Resolve URL vs text ──
   let sharedText = input.text?.trim() ? input.text.trim().slice(0, MAX_SHARED_TEXT) : undefined;
   let rawUrl = input.url?.trim() || undefined;
+  // Short text shared together with a link ("Omas Linzer Torte 😍 <url>") is kept as a hint (title/context).
+  let shareContext: string | undefined;
+  const restOf = (t: string) => {
+    let r = t;
+    for (const u of findUrls(t)) r = r.split(u).join(' ');
+    return r.replace(/\s+/g, ' ').trim() || undefined;
+  };
   if (!rawUrl && sharedText && isMostlyUrl(sharedText)) {
     rawUrl = findUrls(sharedText)[0];
-    sharedText = undefined; // "Look at this: <url>" carries nothing else
+    shareContext = restOf(sharedText);
+    sharedText = undefined;
   } else if (rawUrl && sharedText && isMostlyUrl(sharedText) && normalizeUrl(findUrls(sharedText)[0]) === normalizeUrl(rawUrl)) {
-    sharedText = undefined; // Android share often sends the same URL in both fields
+    shareContext = restOf(sharedText); // Android share often sends the same URL in both fields
+    sharedText = undefined;
+  } else if (rawUrl && sharedText && !findUrls(sharedText).length && sharedText.length <= 80) {
+    shareContext = sharedText; // url + a short note/title in separate fields
+    sharedText = undefined;
   }
   let url = rawUrl ? normalizeUrl(rawUrl) ?? undefined : undefined;
   if (rawUrl && !url) warnings.push('The shared link is not a valid web address.');
@@ -132,12 +149,16 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   const imageBlocks: Record<string, unknown>[] = [];
   const paths = input.imagePaths ?? [];
   if (paths.length > MAX_IMAGES) warnings.push(`Only the first ${MAX_IMAGES} photos were read.`);
-  for (const [i, path] of paths.slice(0, MAX_IMAGES).entries()) {
+  const taken = paths.slice(0, MAX_IMAGES);
+  const budget = Math.min(MAX_IMAGE_BASE64_BYTES - 500_000, Math.floor(MAX_TOTAL_IMAGE_BASE64 / Math.max(1, taken.length)));
+  for (const [i, path] of taken.entries()) {
     try {
-      const img = await ctx.loadImage(path);
+      let img = await ctx.loadImage(path);
+      // Server-side normalisation: HEIC/AVIF/PNG/… → JPEG, EXIF-rotated, shrunk to the budget (never dropped for size).
+      if (ctx.prepareImage) img = await ctx.prepareImage(img.data, budget);
       const media = imageMediaType(img.data, img.mediaType);
       if (!media) {
-        warnings.push(`Photo ${i + 1} has an unsupported format (use JPEG or PNG) and was skipped.`);
+        warnings.push(`Photo ${i + 1} has an unsupported format and was skipped.`);
         continue;
       }
       const b64 = img.data.toString('base64');
@@ -147,8 +168,12 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
       }
       imageBlocks.push({ type: 'image', source: { type: 'base64', media_type: media, data: b64 } });
     } catch (e) {
-      warnings.push(`Photo ${i + 1} could not be loaded (${(e as Error).message || 'error'}).`);
+      warnings.push(`Photo ${i + 1} could not be read (${(e as Error).message || 'error'}).`);
     }
+  }
+  if (taken.length && !imageBlocks.length) {
+    // Every photo failed to load/decode: that's an error to retry, not "no recipe in the photos".
+    throw new Error(`None of the photos could be read (${warnings.filter((w) => /^Photo/.test(w)).join(' ') || 'unknown error'}). Please try again or share them as JPEG.`);
   }
 
   const baseSource: RecipeSource = {
@@ -168,8 +193,13 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   }
 
   // ── Model call ──
+  const nameHint = input.name?.trim().slice(0, MAX_NAME_HINT) || undefined;
+  const userNote = input.note?.trim().slice(0, MAX_NOTE_HINT) || undefined;
   const userText = buildExtractUserText({
     sourceHint: hintName,
+    nameHint,
+    userNote,
+    shareContext,
     url,
     page: pageUsable ? page : undefined,
     sharedText,
@@ -194,7 +224,12 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   if (res.stop_reason === 'max_tokens') warnings.push('The recipe was very long — parts of it may be missing. Please check.');
   if (res.stop_reason === 'refusal') warnings.push('The AI could not process this input.');
 
-  const m = repairExtraction(toolInput(res, EXTRACT_TOOL.name), labels);
+  const raw = toolInput(res, EXTRACT_TOOL.name);
+  if (raw === undefined) {
+    console.error('extractRecipe: no tool output', { stop_reason: res.stop_reason, blocks: res.content.map((b) => b.type) });
+    throw new MissingToolOutputError(EXTRACT_TOOL.name, res.stop_reason);
+  }
+  const m = repairExtraction(raw, labels);
 
   // ── Merge computed fields ──
   const jl = page?.hasGoodJsonLd ? page.jsonLd : undefined;
@@ -202,14 +237,25 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   if (!hintName && m.source.name) source.name = m.source.name;
   if (m.source.author && !source.author) source.author = m.source.author;
 
+  const [head, ...rest] = m.recipes;
+  const first = {
+    ...head,
+    servings: jl?.servings ?? head.servings,
+    prepMinutes: jl?.prepMinutes ?? head.prepMinutes,
+    cookMinutes: jl?.cookMinutes ?? head.cookMinutes,
+    totalMinutes: jl?.totalMinutes ?? head.totalMinutes ?? (jl?.prepMinutes && jl?.cookMinutes ? jl.prepMinutes + jl.cookMinutes : null),
+  };
+  // The user's name wins over the AI title of the original (only when there is exactly one recipe).
+  if (nameHint && m.isRecipe && rest.length === 0) first.text = { ...first.text, original: { ...first.text.original, title: nameHint } };
+  const recipes = [first, ...rest];
+
   const result: ExtractionResult = {
-    ...m,
-    servings: jl?.servings ?? m.servings,
-    prepMinutes: jl?.prepMinutes ?? m.prepMinutes,
-    cookMinutes: jl?.cookMinutes ?? m.cookMinutes,
-    totalMinutes: jl?.totalMinutes ?? m.totalMinutes ?? (jl?.prepMinutes && jl?.cookMinutes ? jl.prepMinutes + jl.cookMinutes : null),
+    ...first,
+    recipes,
+    proposedLabels: m.proposedLabels,
     source,
     imageUrl,
+    isRecipe: m.isRecipe,
     warnings: [...new Set([...warnings, ...m.warnings])],
   };
   if (!result.isRecipe && url && !sharedText && !imageBlocks.length) result.warnings.push(noContentWarning(platform));

@@ -1,6 +1,8 @@
 // Small hand-written validator/repairer for model output (zod is not available).
-import type { ExtractionResult, Ingredient, LabelCategory, Lang, RecipeText, SourceLang, UncertainFlag } from '@shared/types';
+import type { ExtractedRecipe, ExtractionResult, Ingredient, LabelCategory, Lang, RecipeText, SourceLang, UncertainFlag } from '@shared/types';
 import type { LabelLike } from './types';
+import { parseAmount } from '@shared/amount';
+import { normalizeUnit } from '@shared/units';
 
 export const LIMITS = {
   ingredients: 120,
@@ -9,6 +11,7 @@ export const LIMITS = {
   alternatives: 6,
   labels: 15,
   proposedLabels: 2,
+  recipes: 6,
   warnings: 10,
   title: 200,
   shortText: 500,
@@ -27,28 +30,17 @@ export function asString(v: unknown, max = LIMITS.longText): string | undefined 
   return s ? s.slice(0, max) : undefined;
 }
 
-const UNICODE_FRACTIONS: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75, '⅕': 0.2, '⅛': 0.125, '⅜': 0.375, '⅝': 0.625, '⅞': 0.875 };
-
 /** number | "1,5" | "1/2" | "1 1/2" | "½" | "1½" | "٢" | "2-3" → number (lower bound) | null */
 export function asAmount(v: unknown): number | null {
-  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 && v < 1e6 ? Math.round(v * 1000) / 1000 : null;
-  if (typeof v !== 'string') return null;
-  let s = v.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace('٫', '.');
-  if (!s) return null;
-  s = s.split(/\s*[-–]\s*|\s+(?:to|bis|or|oder)\s+/)[0];
-  let total = 0;
-  const uf = /([½⅓⅔¼¾⅕⅛⅜⅝⅞])/.exec(s);
-  if (uf) {
-    total += UNICODE_FRACTIONS[uf[1]];
-    s = s.replace(uf[1], ' ').trim();
-  }
-  const mixed = /^(\d+)\s+(\d+)\/(\d+)$/.exec(s);
-  if (mixed) return Math.round((+mixed[1] + +mixed[2] / +mixed[3] + total) * 1000) / 1000;
-  const frac = /^(\d+)\/(\d+)$/.exec(s);
-  if (frac) return +frac[2] ? Math.round((+frac[1] / +frac[2] + total) * 1000) / 1000 : null;
-  const num = /^(\d+(?:[.,]\d+)?)$/.exec(s);
-  if (num) return Math.round((parseFloat(num[1].replace(',', '.')) + total) * 1000) / 1000;
-  return total > 0 ? total : null;
+  return parseAmount(v as string | number | null | undefined)?.amount ?? null;
+}
+
+/** Like asAmount, plus the upper bound of a range ("2-3" → 2 / 3). Accepts the model's amountMax too. */
+export function asAmountRange(v: unknown, max?: unknown): { amount: number | null; amountMax?: number } {
+  const p = parseAmount(v as string | number | null | undefined);
+  if (!p) return { amount: null };
+  const m = max != null ? parseAmount(max as string | number)?.amount : p.amountMax;
+  return m != null && m > p.amount ? { amount: p.amount, amountMax: m } : { amount: p.amount };
 }
 
 export function asInt(v: unknown, min: number, max: number): number | null {
@@ -66,11 +58,13 @@ function asIngredient(v: unknown): Ingredient | null {
   if (!isObj(v)) return null;
   const name = asString(v.name, LIMITS.shortText);
   if (!name) return null;
+  const range = asAmountRange(v.amount, v.amountMax);
   const ing: Ingredient = {
-    amount: asAmount(v.amount),
-    unit: asString(v.unit, 40) ?? null,
+    amount: range.amount,
+    unit: normalizeUnit(asString(v.unit, 40)),
     name,
   };
+  if (range.amountMax != null) ing.amountMax = range.amountMax;
   const note = asString(v.note, LIMITS.shortText);
   const originalText = asString(v.originalText, 120);
   const group = asString(v.group, 120);
@@ -195,14 +189,15 @@ function dedupeStrings(arr: unknown, max: number, len = LIMITS.shortText): strin
 }
 
 /** Model-computed part of ExtractionResult (source.type/url, imageUrl are set by the caller). */
-export type ModelExtraction = Omit<ExtractionResult, 'source' | 'imageUrl'> & { source: { name?: string; author?: string } };
+export type ModelExtraction = Omit<ExtractionResult, 'source' | 'imageUrl' | 'recipes'> & {
+  source: { name?: string; author?: string };
+  /** Every recipe found (≥ 1; [0] equals the top-level fields). */
+  recipes: ExtractedRecipe[];
+};
 
-/** Validate + repair the raw tool input of save_recipe. Never throws. */
-export function repairExtraction(raw: unknown, labels: LabelLike[]): ModelExtraction {
-  const r = isObj(raw) ? raw : {};
-  const warnings = dedupeStrings(r.warnings, LIMITS.warnings);
+/** Repairs one recipe of the model output. `extraLabels` = proposals mapped onto existing labels. */
+function repairRecipe(r: Record<string, unknown>, labels: LabelLike[], extraLabels: string[], warnings: string[]): ExtractedRecipe & { isRecipe: boolean } {
   const textIn = isObj(r.text) ? r.text : {};
-
   let original = asRecipeText(textIn.original);
   const de = asRecipeText(textIn.de);
   const en = asRecipeText(textIn.en);
@@ -228,9 +223,7 @@ export function repairExtraction(raw: unknown, labels: LabelLike[]): ModelExtrac
   if (isRecipe && (!text.de || !text.en)) warnings.push('Some translations are missing — they can be regenerated from the edit screen.');
   if (isRecipe && !original.title) original.title = text.de?.title || text.en?.title || '';
 
-  // Labels: valid ids + proposals mapped back onto existing labels.
-  const { proposed, mapped } = repairProposedLabels(r.proposedLabels, labels);
-  const labelIds = filterLabelIds([...(Array.isArray(r.labels) ? r.labels : []), ...mapped], labels);
+  const labelIds = filterLabelIds([...(Array.isArray(r.labels) ? r.labels : []), ...extraLabels], labels);
 
   const flags = (Array.isArray(r.flags) ? r.flags : [])
     .map(asFlag)
@@ -238,15 +231,8 @@ export function repairExtraction(raw: unknown, labels: LabelLike[]): ModelExtrac
     .filter((f, i, a) => a.findIndex((g) => g.field === f.field && g.text === f.text) === i)
     .slice(0, LIMITS.flags);
 
-  const src = isObj(r.source) ? r.source : {};
-  const source: ModelExtraction['source'] = {};
-  const sName = asString(src.name, 200);
-  const sAuthor = asString(src.author, 200);
-  if (sName) source.name = sName;
-  if (sAuthor) source.author = sAuthor;
-
-  let prep = asInt(r.prepMinutes, 1, 10080);
-  let cook = asInt(r.cookMinutes, 1, 10080);
+  const prep = asInt(r.prepMinutes, 1, 10080);
+  const cook = asInt(r.cookMinutes, 1, 10080);
   let total = asInt(r.totalMinutes, 1, 20160);
   if (total === null && prep !== null && cook !== null) total = prep + cook;
   if (originalLanguage === 'other' && isRecipe) originalLanguage = guessLanguage(original);
@@ -259,9 +245,50 @@ export function repairExtraction(raw: unknown, labels: LabelLike[]): ModelExtrac
     cookMinutes: cook,
     totalMinutes: total,
     labels: isRecipe ? labelIds : [],
+    flags,
+    isRecipe,
+  };
+}
+
+/**
+ * Validate + repair the raw tool input of save_recipe. Never throws.
+ * Accepts the multi-recipe shape ({ recipes: [...], source, warnings, proposedLabels }) and the older
+ * single-recipe shape (recipe fields at the top level).
+ */
+export function repairExtraction(raw: unknown, labels: LabelLike[]): ModelExtraction {
+  const r = isObj(raw) ? raw : {};
+  const warnings = dedupeStrings(r.warnings, LIMITS.warnings);
+
+  // Labels: proposals mapped back onto existing labels count as labels of the first recipe.
+  const { proposed, mapped } = repairProposedLabels(r.proposedLabels, labels);
+
+  const rawList = Array.isArray(r.recipes) ? r.recipes.filter(isObj) : [];
+  const many = rawList.length > 0;
+  if (rawList.length > LIMITS.recipes) warnings.push(`Only the first ${LIMITS.recipes} recipes were read.`);
+  const inputs = many ? rawList.slice(0, LIMITS.recipes) : [r];
+  const repaired = inputs.map((x, i) => {
+    // a single top-level isRecipe also applies to the only recipe in the list
+    const withFlag = many && typeof x.isRecipe !== 'boolean' && typeof r.isRecipe === 'boolean' && rawList.length === 1 ? { ...x, isRecipe: r.isRecipe } : x;
+    return repairRecipe(withFlag, labels, i === 0 ? mapped : [], warnings);
+  });
+  // Keep the real recipes; if none is one, keep the first (empty) entry so the shape stays valid.
+  const real = repaired.filter((x) => x.isRecipe);
+  const list = real.length ? real : repaired.slice(0, 1);
+  const isRecipe = real.length > 0;
+  const recipes: ExtractedRecipe[] = list.map(({ isRecipe: _ignored, ...rest }) => rest);
+
+  const src = isObj(r.source) ? r.source : isObj(rawList[0]?.source) ? (rawList[0].source as Record<string, unknown>) : {};
+  const source: ModelExtraction['source'] = {};
+  const sName = asString(src.name, 200);
+  const sAuthor = asString(src.author, 200);
+  if (sName) source.name = sName;
+  if (sAuthor) source.author = sAuthor;
+
+  return {
+    ...recipes[0],
+    recipes,
     proposedLabels: isRecipe ? proposed : [],
     source,
-    flags,
     isRecipe,
     warnings: dedupeStrings(warnings, LIMITS.warnings),
   };

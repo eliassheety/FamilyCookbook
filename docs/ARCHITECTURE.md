@@ -43,7 +43,31 @@ All reads: members only.
 2. Trigger `onDraftCreated` (backend) calls `extractRecipe(input, ctx)` from `functions/src/ai` → writes `result`, `possibleDuplicates`, `status:'ready'` (or `failed` + `error`).
    AI-proposed labels are written to `labels/{id}` with `status:'proposed'`.
 3. Client shows the edit screen (live listener on the draft). On save the client creates `recipes/{id}` (copying `uploads` photos to `recipes/{id}/original/` happens in function `onRecipeCreated`, which also moves images and sets `mainImage` if missing from `result.imageUrl`) and sets draft `status:'saved'`.
+   **Several recipes in one import** (double page, card with two recipes): `result.recipes[]` lists all of them (`result`'s own top-level fields = `recipes[0]`; older drafts have no `recipes`).
+   The user saves each one separately; recipe ids are `{draftId}` for the first and `{draftId}-{n}` (n = 1…99) for the others, all with `draftId` set and the same `originalImages`.
+   The draft becomes `saved` when all are saved or the user taps "Done" (unsaved ones are dropped).
+   Optional hints in `input`: `name` (recipe name — AI hint, replaces the AI title of the original when one recipe is found) and `note` (e.g. "only the left recipe").
+   `draft.visibility: 'private'` ("Erst mal nur für mich" at import) preselects private on the edit screen.
 4. Drafts inbox = `drafts where ownerUid == me and status in ['processing','ready','failed']`.
+
+## Photos
+- Client: every import photo is re-encoded to JPEG ≤ 2000 px (canvas, EXIF-rotated); HEIC that the browser can't decode is uploaded as `.heic` (image/heic); anything else undecodable → clear error. Comment/main photos must decode (JPEG ≤ 1600 px).
+- Server (`functions/src/lib/aiImage.ts`): before Claude, every photo is normalised with sharp (HEIC via libheif/`heic-decode`) to JPEG ≤ 1600 px, shrunk until it fits a per-image budget (≤ 3.5 MB base64, all photos together ≤ 20 MB) — never dropped for size. The iPhone endpoint stores JPEG originals (≤ 2400 px); `onRecipeCreated` converts HEIC/AVIF uploads to JPEG originals.
+- No readable photo, or an AI answer without the tool result → the draft fails with an error and "Try again" (never "no recipe found").
+
+## Private recipes ("try first")
+`recipes.visibility`: `'family'` (default; **absent = family** for old docs) or `'private'` — visible to its author only, **not even to admins**.
+- Client lists recipes with two queries, merged: `where('visibility','==','family')` + `where('addedBy','==',uid)` (rules only allow provably safe lists).
+  Old docs without the field are backfilled by `functions/scripts/backfill-visibility.mjs` (deploy workflow, after each deploy) and by `purgeTrash` daily; `onRecipeCreated` sets it for old clients.
+- Comments, versions, favorites, notes, cookbooks and Storage files (main/thumb/original/comment photos) of a private recipe: author only. No suggestions on private recipes. `uploads/` are owner-only.
+- "Share with the family": author sets `visibility:'family'` + `publishedAt = now` (rules); author and `createdAt` stay. Never back to private. The "new" strip uses `publishedAt ?? createdAt`.
+- Functions: no mention/suggestion emails for private recipes; duplicate check only against recipes the importer can see.
+
+## Amounts, units, nutrition
+- `Ingredient.amount` is a decimal (fractions stored as decimals), `amountMax` the upper bound of a range. Parsing of "1,5", "1 1/2", "½", "2-3": `shared/amount.ts` (editor + AI validator).
+- Unit codes + de/en/ar names + aliases: `shared/units.ts` (g, kg, ml, l, tsp, tbsp, cup, pc, pinch, knifetip, clove, bunch, can, pack, cube, tub, slice, handful; free text allowed).
+- `Recipe.nutrition = { perServing: {kcal, protein, carbs, sugar, fat, saturatedFat, fiber, salt}, source: 'ai'|'manual', servings, confidence, updatedAt }`,
+  estimated by the callable `estimateNutrition` (per-ingredient values from the AI, sums/per-serving computed in code).
 
 ## AI module interface (functions/src/ai/index.ts)
 ```ts
@@ -60,13 +84,13 @@ Pure functions with an injectable Anthropic client so they can be unit-tested wi
 | members | member | — (functions) | — (functions) | — |
 | users/{uid} | member | self | self | — |
 | users/{uid}/favorites,notes | self | self | self | self |
-| recipes | member | member (addedBy = self; with `draftId` only as the draft owner and id = draftId) | author or admin (others → suggestions); counters only by functions | — (soft delete via `deletedAt` by author/admin) |
+| recipes | member (private: author only; lists filtered by visibility or addedBy) | member (addedBy = self; with `draftId` only as the draft owner and id = draftId or draftId-n) | author or admin (private: author only; others → suggestions); counters only by functions; visibility only private → family by the author | — (soft delete via `deletedAt` by author/admin) |
 | recipes/*/versions | member | functions | — | — |
-| recipes/*/comments | member | member (authorUid = self) | author (text/images/editedAt only) | author or admin |
+| recipes/*/comments | member (private recipe: author only) | member (authorUid = self; private recipe: author only) | author (text/images/editedAt only) | author or admin (not on private recipes) |
 | suggestions | member | member (suggestedBy = self, status open, `proposed` validated) | — (functions) | — |
-| collections | owner or sharedWith | owner | owner | owner |
+| collections | owner or sharedWith | owner (added recipe must be visible to the owner) | owner (one recipe added at a time, must be visible to the owner) | owner |
 | labels | member | member (status:'active', manual) | admin | admin |
-| drafts | owner | owner (status processing) | owner (status saved/discarded only) | owner |
+| drafts | owner | owner (status processing; optional visibility) | owner (status saved/discarded only) | owner |
 | accessRequests | admin; self-request by requester | member (referral) or any signed-in non-member (self, own email) | — (functions) | — |
 | importTokens, importRateLimits, aiUsage, mail, backups | — | — | — | — |
 
@@ -83,7 +107,7 @@ Mail language = recipient's `users/{uid}.language` (fallback de). Templates live
 - `sweepStuckDrafts` (every 15 min): drafts still `processing` after 10 min → `failed` with a friendly error (the pipeline itself has a 240 s deadline).
 
 ## AI rate limit
-Per user and day (Vienna date) `aiUsage/{uid}_{YYYY-MM-DD}` counts AI calls (`onDraftCreated`, `reprocessDraft`, `translateRecipe`); limit 60/day. Over the limit: draft → `failed`, callables → `resource-exhausted`.
+Per user and day (Vienna date) `aiUsage/{uid}_{YYYY-MM-DD}` counts AI calls (`onDraftCreated`, `reprocessDraft`, `translateRecipe`, `estimateNutrition`); limit 60/day. Over the limit: draft → `failed`, callables → `resource-exhausted`.
 
 ## Mobile checks (web/e2e) — run on every push
 `npm --prefix web run test:ui` (= `test:mobile` + `test:perf`; needs Java for the emulators). One run of `e2e/run.ts`:

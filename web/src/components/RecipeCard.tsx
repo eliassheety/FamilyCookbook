@@ -63,6 +63,12 @@ export function RecipeCard({
       <div className="recipe-card-img">
         <RecipeThumb recipe={recipe} priority={priority} />
         {unseen && <span className="badge-new">{t('home.newBadge')}</span>}
+        {recipe.visibility === 'private' && (
+          <span className="badge-private">
+            <Icon name="lock" size={15} />
+            <span>{t('privacy.badge')}</span>
+          </span>
+        )}
         {fav && (
           <span className="recipe-card-fav">
             <Icon name="heart" size={16} fill="currentColor" />

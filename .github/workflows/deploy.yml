@@ -123,3 +123,6 @@ jobs:
           done
       - name: Deploy
         run: npx -y firebase-tools@14 deploy --project "$PROJECT_ID" --force --non-interactive
+      - name: Data migrations (idempotent)
+        # Recipes from before private recipes get visibility: 'family' (the app lists recipes by visibility).
+        run: node functions/scripts/backfill-visibility.mjs "$PROJECT_ID"

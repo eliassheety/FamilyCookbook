@@ -89,9 +89,10 @@ export async function initFirebase(): Promise<void> {
 
   if (import.meta.env.VITE_USE_EMULATORS === 'true') {
     const host = location.hostname;
-    connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
-    connectFirestoreEmulator(db, host, 8080);
-    connectStorageEmulator(storage, host, 9199);
+    const port = (v: string | undefined, d: number) => Number(v) || d; // e2e may shift ports (E2E_PORT_OFFSET)
+    connectAuthEmulator(auth, `http://${host}:${port(import.meta.env.VITE_EMULATOR_AUTH_PORT, 9099)}`, { disableWarnings: true });
+    connectFirestoreEmulator(db, host, port(import.meta.env.VITE_EMULATOR_FIRESTORE_PORT, 8080));
+    connectStorageEmulator(storage, host, port(import.meta.env.VITE_EMULATOR_STORAGE_PORT, 9199));
     // Test hook for automated UI checks against the emulators only.
     (window as unknown as Record<string, unknown>).__fkbEmulatorSignIn = async (email: string, password: string) => {
       const { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } = await import('firebase/auth');

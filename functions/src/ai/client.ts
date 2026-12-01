@@ -56,7 +56,8 @@ function isForcedToolChoiceError(err: unknown): boolean {
   const e = err as { status?: number; message?: string; error?: unknown } | undefined;
   if (!e || e.status !== 400) return false;
   const msg = `${e.message ?? ''} ${JSON.stringify(e.error ?? '')}`;
-  return /tool_choice/i.test(msg) && /not supported/i.test(msg);
+  // Any 400 about tool_choice ("not supported", "not allowed", "cannot be used with thinking", …) → retry with "auto".
+  return /tool_choice/i.test(msg);
 }
 
 /** Rewrites a forced tool_choice into "auto" and appends an instruction to call that tool. */
@@ -106,21 +107,69 @@ export async function callModel(
   }
 }
 
-/** Returns the input of the first tool_use block with the given name (or undefined). */
-export function toolInput(res: AiMessageResponse, name: string): unknown {
-  const block = res.content.find((b) => b.type === 'tool_use' && b.name === name);
-  if (block) return block.input;
-  // Fallback: a text block containing JSON.
-  const text = res.content.filter((b) => b.type === 'text').map((b) => String(b.text ?? '')).join('\n');
-  const m = text.match(/\{[\s\S]*\}/);
-  if (m) {
+/** The model answered without the tool call we asked for (and without usable JSON in its text). */
+export class MissingToolOutputError extends Error {
+  constructor(tool: string, stopReason: string | null | undefined) {
+    super(`The AI answered without the expected result (${tool}, stop_reason ${stopReason ?? '?'}) — please try again.`);
+    this.name = 'MissingToolOutputError';
+  }
+}
+
+/** Candidate JSON objects in model text: ```json fenced blocks first, then every balanced {...} (string-aware). */
+export function jsonCandidates(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/```(?:json|JSON)?\s*\n?([\s\S]*?)```/g)) if (m[1].trim().startsWith('{')) out.push(m[1].trim());
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '{') continue;
+    let depth = 0;
+    let inStr = false;
+    let esc = false;
+    for (let j = i; j < text.length; j++) {
+      const c = text[j];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        continue;
+      }
+      if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        out.push(text.slice(i, j + 1));
+        i = j; // continue after this top-level object
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** First JSON object in model text that parses (see jsonCandidates), else undefined. */
+export function parseJsonFromText(text: string): Record<string, unknown> | undefined {
+  for (const c of jsonCandidates(text)) {
     try {
-      return JSON.parse(m[0]);
+      const v = JSON.parse(c);
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
     } catch {
-      /* ignore */
+      /* next candidate */
     }
   }
   return undefined;
+}
+
+/** Returns the input of the first tool_use block with the given name (or JSON from the text answer, or undefined). */
+export function toolInput(res: AiMessageResponse, name: string): unknown {
+  const block = res.content.find((b) => b.type === 'tool_use' && b.name === name);
+  if (block) return block.input;
+  const text = res.content.filter((b) => b.type === 'text').map((b) => String(b.text ?? '')).join('\n');
+  return parseJsonFromText(text);
+}
+
+/** Like toolInput, but a missing result is an error (→ draft "failed" with "Try again"), never "no recipe". */
+export function requireToolInput(res: AiMessageResponse, name: string): unknown {
+  const v = toolInput(res, name);
+  if (v === undefined) throw new MissingToolOutputError(name, res.stop_reason);
+  return v;
 }
 
 /** System prompt as blocks; the long static part gets cache_control when enabled. */

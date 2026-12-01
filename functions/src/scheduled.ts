@@ -88,10 +88,12 @@ export const purgeTrash = onSchedule(
       if (typeof owner === 'string' && owner) await bucket().deleteFiles({ prefix: `uploads/${owner}/${d.id}/` }).catch(() => undefined);
       await d.ref.delete();
     }
+    // Self-healing: recipes without visibility (created by old clients / before the field existed) → family.
+    const fixed = await backfillVisibility().catch((e) => (logger.warn('Visibility backfill failed', { error: String(e) }), 0));
     // Old per-user AI usage counters.
     const usage = await db.collection('aiUsage').where('updatedAt', '<', Timestamp.fromMillis(Date.now() - 7 * DAY)).limit(500).get();
     await Promise.all(usage.docs.map((u) => u.ref.delete()));
-    logger.info('Trash purged', { recipes: recipes.size, drafts: drafts.size, aiUsage: usage.size });
+    logger.info('Trash purged', { recipes: recipes.size, drafts: drafts.size, aiUsage: usage.size, visibilityFixed: fixed });
   },
 );
 
@@ -119,3 +121,14 @@ export const sweepStuckDrafts = onSchedule(
     if (n) logger.info('Stuck drafts marked failed', { count: n });
   },
 );
+
+/** Sets visibility: 'family' on recipes that have no valid visibility (idempotent; see scripts/backfill-visibility.mjs). */
+export async function backfillVisibility(): Promise<number> {
+  const snap = await db.collection('recipes').select('visibility').get();
+  const todo = snap.docs.filter((d) => d.get('visibility') !== 'family' && d.get('visibility') !== 'private');
+  if (!todo.length) return 0;
+  const writer = db.bulkWriter();
+  for (const d of todo) writer.update(d.ref, { visibility: 'family', updatedBy: 'system' });
+  await writer.close();
+  return todo.length;
+}

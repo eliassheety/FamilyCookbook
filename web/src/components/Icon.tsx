@@ -36,6 +36,8 @@ const PATHS = {
   phone: 'M8 3h8v18H8zM11 18h2',
   logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
   tag: 'M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9zM8 8h.01',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3M12 15v2',
+  share: 'M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v7h14v-7',
   translate: 'M4 5h8M8 5v1c0 4-2 7-5 8M6 9c1 2 3 4 6 5M13 20l4-9 4 9M14.5 17h5',
 } as const;
 

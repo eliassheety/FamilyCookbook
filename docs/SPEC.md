@@ -23,6 +23,10 @@ A shared family cookbook where adding a recipe is effortless: **"Share with…" 
 - If a social link yields no caption: warn and suggest sharing a screenshot or pasting the text.
 - Edit screen before saving, original photo/text side by side. **Uncertain words are flagged**, never guessed silently.
 - **Duplicate warning** on import (same URL / similar title).
+- Optional **recipe name** at import (also `name` in the iPhone Shortcut) and an optional note ("only the recipe on the left page").
+- **Several recipes on one photo/page** are found separately; the user picks which to save (each saved on its own, all keep the source photos).
+- **Private recipes ("Nur für mich – erst ausprobieren")**: visible only to the author (not even admins) until "Share with the family" (optionally with a photo/comment).
+- Amounts accept decimals, German commas, fractions and ranges (1,5 · 1 1/2 · ½ · 2-3); count units like Würfel, Packung, Dose, Bund, Zehe, Prise, Msp., Becher.
 
 ## Editing & suggestions
 - Author and admins edit directly. **Anyone else's edit becomes a suggestion** (diff old vs new) that the author or an admin accepts/rejects; suggester notified. **Version history** kept, changes undoable.
@@ -60,6 +64,7 @@ A shared family cookbook where adding a recipe is effortless: **"Share with…" 
 
 ## Browsing
 - Search title/ingredients in all languages, combinable label filters, filter by author/source; servings scaling.
+- Optional **nutrition per serving** (kcal, protein, carbs/sugar, fat/saturates, fibre, salt), estimated by AI from the ingredients or typed in; collapsed by default.
 - **Offline: recently opened recipes work without internet.**
 
 ## Ops

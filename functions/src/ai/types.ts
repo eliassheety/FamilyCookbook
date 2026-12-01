@@ -30,7 +30,7 @@ export interface AiClient {
 }
 
 export interface UsageInfo {
-  op: 'extract' | 'translateRecipe' | 'translateComment' | 'assignLabels';
+  op: 'extract' | 'translateRecipe' | 'translateComment' | 'assignLabels' | 'estimateNutrition';
   model: string;
   usage?: AiUsage;
   attempts: number;
@@ -62,4 +62,9 @@ export interface ExtractContext extends AiOptions {
   dialect: 'lebanese';
   loadImage: (path: string) => Promise<{ data: Buffer; mediaType: string }>;
   fetchUrl?: (url: string) => Promise<{ html: string; finalUrl: string }>;
+  /**
+   * Normalises a loaded photo before it is sent (any format incl. HEIC → JPEG within `maxB64` bytes of base64).
+   * Production passes lib/aiImage.normalizeImage; without it photos are sent as loaded (tests).
+   */
+  prepareImage?: (data: Buffer, maxB64: number) => Promise<{ data: Buffer; mediaType: string }>;
 }

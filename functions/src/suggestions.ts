@@ -5,7 +5,7 @@ import { MAIL_SECRETS, appUrl } from './lib/config';
 import { db, FieldValue } from './lib/firebase';
 import { requireMember, reqBool, reqDocId } from './lib/auth';
 import { adminRecipients, dedupeRecipients, displayNameOf, memberRecipientByUid } from './lib/people';
-import { applyLabelChange } from './lib/util';
+import { applyLabelChange, isPrivate } from './lib/util';
 import { sanitizeProposed } from './lib/proposed';
 import { sendMail, sendMany } from './email/mailer';
 import { recipeTitle } from './comments';
@@ -17,7 +17,7 @@ export const onSuggestionCreated = onDocumentCreated({ document: 'suggestions/{i
   const s = event.data?.data() as Suggestion | undefined;
   if (!s || s.status !== 'open') return;
   const recipe = (await db.doc(`recipes/${s.recipeId}`).get()).data() as Recipe | undefined;
-  if (!recipe) return;
+  if (!recipe || isPrivate(recipe)) return; // rules forbid suggestions on private recipes; never mail about them
   const to = dedupeRecipients([await memberRecipientByUid(recipe.addedBy), ...(await adminRecipients())], s.suggestedBy);
   const link = `${appUrl()}/r/${s.recipeId}?suggestion=${event.params.id}`;
   const suggestedByName = await displayNameOf(s.suggestedBy, s.suggestedByName);

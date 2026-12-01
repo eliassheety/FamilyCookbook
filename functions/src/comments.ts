@@ -4,7 +4,7 @@ import { logger } from 'firebase-functions';
 import { ANTHROPIC_API_KEY, MAIL_SECRETS, appUrl } from './lib/config';
 import { db, bucket, FieldValue } from './lib/firebase';
 import { displayNameOf, memberRecipientByUid, type Recipient } from './lib/people';
-import { validateMentions } from './lib/util';
+import { isPrivate, validateMentions } from './lib/util';
 import { sendMail, type Attachment } from './email/mailer';
 import { translateComment } from './ai';
 import type { Comment, Lang, Recipe } from '@shared/types';
@@ -50,6 +50,8 @@ async function mentionMails(recipeId: string, commentId: string, c: Comment): Pr
 
   const recipe = (await db.doc(`recipes/${recipeId}`).get()).data() as Recipe | undefined;
   if (!recipe || recipe.deletedAt) return;
+  // Private ("try first") recipes are only visible to their author: never email anyone about them.
+  if (isPrivate(recipe)) return;
 
   let attachments: Attachment[] = [];
   const photo = hasPhoto(c) ? c.imagePaths[0] : null;

@@ -57,8 +57,12 @@ export interface Collection {
 // ───────────────────────────── Recipes ─────────────────────────────
 
 export interface Ingredient {
-  amount: number | null; // metric where converted (g, ml, pcs …)
-  unit: string | null; // 'g' | 'kg' | 'ml' | 'l' | 'tsp' | 'tbsp' | 'pc' | 'pinch' | free text
+  /** Decimal amount (fractions are stored as decimals: ½ → 0.5); lower bound of a range. Metric where converted (g, ml, pcs …). */
+  amount: number | null;
+  /** Upper bound of a range ("2–3 Eier" → amount 2, amountMax 3). Absent/null = no range. */
+  amountMax?: number | null;
+  /** Unit code from shared/units.ts (g, kg, ml, l, tsp, tbsp, cup, pc, pinch, clove, bunch, can, pack, slice, cube, tub, knifetip, handful) or free text. */
+  unit: string | null;
   name: string;
   note?: string; // "finely chopped", explanation of unfamiliar ingredient
   originalText?: string; // amount as written in the source, e.g. "2 kase", "1 cup"
@@ -83,6 +87,54 @@ export interface UncertainFlag {
 }
 
 export type SourceType = 'url' | 'photo' | 'text' | 'manual';
+
+/** 'family' = everyone in the cookbook (default; absent = family). 'private' = only the author ("try first"), not even admins. */
+export type Visibility = 'family' | 'private';
+
+/** Nutrition values (per serving). null = unknown. kcal; everything else in grams. */
+export interface NutritionValues {
+  kcal: number | null;
+  protein: number | null;
+  carbs: number | null;
+  sugar: number | null; // of which sugars
+  fat: number | null;
+  saturatedFat: number | null; // of which saturates
+  fiber: number | null;
+  salt: number | null;
+}
+export const NUTRIENT_KEYS = ['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fiber', 'salt'] as const satisfies readonly (keyof NutritionValues)[];
+
+/** Recipe.nutrition — optional, per serving. */
+export interface Nutrition {
+  perServing: NutritionValues;
+  source: 'ai' | 'manual';
+  /** Servings the estimate was made for (the recipe's servings at that time). */
+  servings?: number | null;
+  /** AI confidence of the last estimate (kept when the user edits values). */
+  confidence?: 'low' | 'medium' | 'high' | null;
+  updatedAt: Ts;
+}
+
+/** Result of the estimateNutrition callable. */
+export interface NutritionEstimate {
+  perServing: NutritionValues;
+  total: NutritionValues;
+  servings: number; // servings the totals were divided by
+  items: {
+    index: number; // ingredient index in the text sent
+    name: string;
+    grams: number | null; // metric amount used for the estimate (g or ml ≈ g)
+    kcal: number | null;
+    protein: number | null;
+    carbs: number | null;
+    fat: number | null;
+    /** true = amount missing/unclear ("salt to taste", "1 handful") → estimated loosely or left out. */
+    unquantified: boolean;
+    note?: string;
+  }[];
+  confidence: 'low' | 'medium' | 'high';
+  warnings: string[];
+}
 
 export interface RecipeSource {
   type: SourceType;
@@ -133,6 +185,12 @@ export interface Recipe {
   version: number; // set/bumped only by functions
   draftId?: string; // draft this recipe was imported from (set on create, immutable)
   updatedBy?: string; // last editor uid (set by functions for server-side edits)
+
+  /** Absent = 'family' (recipes created before private recipes existed). Only private → family is allowed later. */
+  visibility?: Visibility;
+  /** When a private recipe was shared with the family (createdAt/addedBy stay). */
+  publishedAt?: Ts | null;
+  nutrition?: Nutrition | null;
 }
 
 /** recipes/{id}/versions/{versionId} — snapshot before each update (written by functions). */
@@ -193,10 +251,14 @@ export interface ImportInput {
   imagePaths?: string[];
   /** Optional hint from the user, e.g. "Oma's notebook". */
   sourceName?: string;
+  /** Optional recipe name from the user. Hint for the AI, and it replaces the AI title of the original (single recipe). */
+  name?: string;
+  /** Optional note for the AI, e.g. "only the recipe on the left page". */
+  note?: string;
 }
 
-/** What the AI pipeline returns. */
-export interface ExtractionResult {
+/** One recipe found in an import (a photo/page can hold several). */
+export interface ExtractedRecipe {
   originalLanguage: SourceLang;
   text: Recipe['text'];
   servings: number | null;
@@ -204,9 +266,17 @@ export interface ExtractionResult {
   cookMinutes: number | null;
   totalMinutes: number | null;
   labels: string[]; // existing active label ids
+  flags: UncertainFlag[];
+}
+
+/**
+ * What the AI pipeline returns. The top-level recipe fields are the FIRST recipe (older drafts only have those);
+ * `recipes` lists every recipe found (recipes[0] equals the top-level fields). Clients: `result.recipes?.length ? result.recipes : [result]`.
+ */
+export interface ExtractionResult extends ExtractedRecipe {
+  recipes?: ExtractedRecipe[];
   proposedLabels: { id: string; category: LabelCategory; names: Record<Lang, string> }[];
   source: RecipeSource;
-  flags: UncertainFlag[];
   imageUrl?: string | null; // remote image found on the web page (og:image / JSON-LD image)
   isRecipe: boolean; // false if the input didn't contain a recipe
   warnings: string[]; // e.g. "Instagram caption not available — share a screenshot instead"
@@ -218,6 +288,8 @@ export interface Draft {
   status: 'processing' | 'ready' | 'failed' | 'saved' | 'discarded';
   via: 'share-target' | 'shortcut' | 'paste' | 'photo' | 'manual';
   input: ImportInput;
+  /** Chosen at import ("Erst mal nur für mich"): the edit screen starts with this visibility. */
+  visibility?: Visibility;
   result?: ExtractionResult;
   possibleDuplicates?: { recipeId: string; title: string; reason: 'same-url' | 'similar-title' }[];
   error?: string;
@@ -281,12 +353,14 @@ export interface Callables {
   reprocessDraft: { req: { draftId: string }; res: { ok: boolean } };
   /** Member. Translate free text on demand (used by edit screen when a user edits the original). */
   translateRecipe: { req: { text: RecipeText; from: SourceLang }; res: { de: RecipeText; en: RecipeText; ar?: RecipeText } };
+  /** Member. Estimate nutrition from the ingredients (AI, counts against the daily AI quota). Prefer the de/en text (metric amounts). */
+  estimateNutrition: { req: { text: RecipeText; servings: number | null; lang?: Lang }; res: NutritionEstimate };
 }
 
 /** HTTPS endpoint for the iPhone Shortcut: POST /api/import
  *  Header: Authorization: Bearer <import token>
- *  Body (JSON): { url?: string; text?: string; images?: string[] (base64 JPEG/PNG, max 6) }
+ *  Body (JSON): { url?: string; text?: string; name?: string (recipe name hint); images?: string[] (base64 JPEG/PNG, max 6) }
  *  Response: 200 { ok: true, draftId, message } | 401 | 400
  *  Hosting rewrite: /api/import → function importHttp.
  */
-export type ImportHttpBody = { url?: string; text?: string; images?: string[] };
+export type ImportHttpBody = { url?: string; text?: string; name?: string; images?: string[] };

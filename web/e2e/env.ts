@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 export const PROJECT_ID = 'demo-kochbuch';
 export const BUCKET = `${PROJECT_ID}.appspot.com`;
 export const HOST = '127.0.0.1';
-export const PORTS = { auth: 9099, firestore: 8080, storage: 9199, preview: 4173 } as const;
+/** E2E_PORT_OFFSET shifts every port (e.g. 20000) so a run doesn't collide with other emulators on the machine. */
+const OFF = Number(process.env.E2E_PORT_OFFSET ?? 0) || 0;
+export const PORTS = { auth: 9099 + OFF, firestore: 8080 + OFF, storage: 9199 + OFF, preview: 4173 + OFF, hub: 4400 + OFF, logging: 4500 + OFF, websocket: 9150 + OFF } as const;
 export const BASE_URL = `http://${HOST}:${PORTS.preview}`;
 export const PASSWORD = 'secret123';
 
@@ -25,6 +27,9 @@ export const BUILD_ENV = {
   VITE_FIREBASE_STORAGE_BUCKET: BUCKET,
   VITE_FIREBASE_MESSAGING_SENDER_ID: '0',
   VITE_FIREBASE_APP_ID: 'demo',
+  VITE_EMULATOR_AUTH_PORT: String(PORTS.auth),
+  VITE_EMULATOR_FIRESTORE_PORT: String(PORTS.firestore),
+  VITE_EMULATOR_STORAGE_PORT: String(PORTS.storage),
 };
 
 export type Lang = 'de' | 'en' | 'ar';

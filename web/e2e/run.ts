@@ -75,7 +75,15 @@ async function main(): Promise<number> {
     JSON.stringify({
       firestore: { rules: 'firestore.rules' },
       storage: { rules: 'storage.rules' },
-      emulators: { auth: { port: PORTS.auth, host: HOST }, firestore: { port: PORTS.firestore, host: HOST }, storage: { port: PORTS.storage, host: HOST }, ui: { enabled: false }, singleProjectMode: true },
+      emulators: {
+        auth: { port: PORTS.auth, host: HOST },
+        firestore: { port: PORTS.firestore, host: HOST, websocketPort: PORTS.websocket },
+        storage: { port: PORTS.storage, host: HOST },
+        hub: { port: PORTS.hub, host: HOST },
+        logging: { port: PORTS.logging, host: HOST },
+        ui: { enabled: false },
+        singleProjectMode: true,
+      },
     }),
   );
 

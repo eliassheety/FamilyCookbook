@@ -41,15 +41,17 @@ describe('servings scaling', () => {
   });
   it('rounds to sensible kitchen amounts', () => {
     expect(scaleAmount(250, 1.5)).toBe(375);
-    expect(scaleAmount(333, 1)).toBe(335);
-    expect(scaleAmount(12.4, 1)).toBe(12);
+    expect(scaleAmount(333, 2)).toBe(665);
+    expect(scaleAmount(12.4, 1)).toBe(12.4); // unscaled amounts are shown as stored
+    expect(scaleAmount(4 / 3, 1)).toBe(1.333);
+    expect(scaleAmount(4 / 3, 2)).toBe(2.667); // thirds stay thirds
     expect(scaleAmount(1, 0.5)).toBe(0.5);
     expect(scaleAmount(3, 0.5)).toBe(1.5);
     expect(scaleAmount(null, 2)).toBeNull();
   });
   it('formats fractions for spoons but not grams', () => {
     expect(formatAmount(0.5, 'tsp', 'de')).toBe('½');
-    expect(formatAmount(1.75, 'cup', 'en')).toBe('1¾');
+    expect(formatAmount(1.75, 'cup', 'en')).toBe('1\u202f¾');
     expect(formatAmount(0.5, 'kg', 'de')).toBe('0,5');
   });
 });

@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import type { Ingredient, Lang } from '@shared/types';
+import { unitName } from '@shared/units';
 import { db } from '../firebase';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
-import { savePrivateNote, setFavorite, trashRecipe, updateRecipe, uploadDisplayPhoto } from '../data/api';
+import { autoTranslateRecipe, missingTranslations, publishRecipe, savePrivateNote, setFavorite, trashRecipe, updateRecipe, uploadDisplayPhoto } from '../data/api';
 import { dirFor, iso, pickText } from '../lib/recipeText';
 import { sourceKey } from '../lib/filter';
-import { formatAmount, scaleAmount, servingsFactor } from '../lib/scale';
+import { formatIngredientAmount, servingsFactor } from '../lib/scale';
+import { aiErrorMessage } from '../lib/aiErrors';
+import { uploadErrorMessage } from '../lib/image';
+import { NutritionView, hasNutrition } from '../components/Nutrition';
+import { Modal } from '../components/Modal';
+import { PhotoPicker } from '../components/PhotoPicker';
 import { intlLocale } from '../i18n';
 import { StorageImage } from '../components/StorageImage';
 import { Lightbox } from '../components/Lightbox';
@@ -24,19 +30,14 @@ import { useToast } from '../components/Toast';
 import { SuggestionCard } from '../components/SuggestionCard';
 import type { RecipeDoc, SuggestionDoc } from '../data/types';
 
-function unitLabel(unit: string | null, t: (k: string) => string): string {
-  if (!unit) return '';
-  const known = ['g', 'kg', 'ml', 'l', 'tsp', 'tbsp', 'pc', 'pinch', 'cup'];
-  return known.includes(unit) ? t(`units.${unit}`) : unit;
-}
-
-function IngredientRow({ ing, factor, locale, checked, onToggle, t }: { ing: Ingredient; factor: number; locale: string; checked: boolean; onToggle: () => void; t: (k: string) => string }) {
-  const amt = formatAmount(scaleAmount(ing.amount, factor), ing.unit, locale);
+function IngredientRow({ ing, factor, locale, unitLang, checked, onToggle }: { ing: Ingredient; factor: number; locale: string; unitLang: Lang; checked: boolean; onToggle: () => void }) {
+  const amt = formatIngredientAmount(ing, factor, locale);
   return (
     <li className={`ing${checked ? ' is-checked' : ''}`}>
       <button type="button" onClick={onToggle} aria-pressed={checked}>
         <span className="ing-qty">
-          {amt} {amt && unitLabel(ing.unit, t)}
+          {/* numbers, fractions and ranges always read left to right ("1 ½", "2–3"), also in Arabic */}
+          {amt && <bdi dir="ltr">{amt}</bdi>} {amt && unitName(ing.unit, unitLang)}
         </span>
         <span className="ing-name">
           {ing.name}
@@ -95,6 +96,96 @@ function SuggestionsPanel({ recipe, items, focusId }: { recipe: RecipeDoc; items
   );
 }
 
+/** "Share with the family" for a private recipe — optionally with a photo of the result and a comment. */
+function ShareDialog({ recipeId, onClose }: { recipeId: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { user, displayName } = useMemberSession();
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [busy, setBusy] = useState(false);
+  async function share() {
+    setBusy(true);
+    try {
+      await publishRecipe(recipeId);
+      if (text.trim() || files.length) {
+        const ref = doc(collection(db, 'recipes', recipeId, 'comments'));
+        const imagePaths: string[] = [];
+        for (let i = 0; i < files.length; i++) imagePaths.push(await uploadDisplayPhoto(`comments/${recipeId}/${ref.id}/${i}.jpg`, files[i]));
+        await setDoc(ref, { authorUid: user.uid, authorName: displayName, text: text.trim(), imagePaths, mentions: [], createdAt: serverTimestamp(), editedAt: null });
+      }
+      toast(t('privacy.shared'));
+      onClose();
+    } catch (e) {
+      toast(uploadErrorMessage(e, t), 'error');
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={t('privacy.shareTitle')}
+      onClose={onClose}
+      footer={
+        <button type="button" className="btn btn-primary btn-lg" onClick={share} disabled={busy}>
+          <Icon name="share" /> {busy ? t('common.saving') : t('privacy.shareNow')}
+        </button>
+      }
+    >
+      <div className="stack">
+        <p>{t('privacy.shareBody')}</p>
+        <div className="field">
+          <span>
+            {t('privacy.sharePhoto')} <small>({t('common.optional')})</small>
+          </span>
+          <PhotoPicker files={files} onChange={setFiles} max={1} showPages={false} />
+        </div>
+        <label className="field">
+          <span>{t('privacy.shareComment')}</span>
+          <textarea rows={3} dir="auto" value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+      </div>
+    </Modal>
+  );
+}
+
+/** Missing de/en/ar versions (e.g. the automatic translation of a typed-in recipe failed) → "Translate now". */
+function TranslateNow({ recipe }: { recipe: RecipeDoc }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const missing = missingTranslations(recipe);
+  if (!missing.length) return null;
+  return (
+    <div className="callout callout-info translate-now" role="note">
+      <Icon name="translate" />
+      <div>
+        <p>{t('recipe.translationsMissing', { langs: missing.map((l) => t(`edit.langs.${l}`)).join(', ') })}</p>
+        {err && <p className="form-error">{err}</p>}
+        <button
+          type="button"
+          className="btn btn-soft"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setErr(null);
+            try {
+              await autoTranslateRecipe(recipe.id, recipe);
+              toast(t('recipe.translatedNow'));
+            } catch (e) {
+              setErr(aiErrorMessage(e, t));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <Icon name="refresh" /> {busy ? t('recipe.translatingNow') : t('recipe.translateNow')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function RecipeView() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation();
@@ -118,6 +209,7 @@ export default function RecipeView() {
   const [picker, setPicker] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const noteLoaded = useRef('');
   const mainInput = useRef<HTMLInputElement>(null);
@@ -148,7 +240,9 @@ export default function RecipeView() {
   const base = recipe.servings ?? null;
   const wanted = servings ?? base ?? 0;
   const factor = servingsFactor(base, wanted);
-  const canEdit = recipe.addedBy === user.uid || isAdmin;
+  const isPrivate = recipe.visibility === 'private';
+  const canEdit = recipe.addedBy === user.uid || (isAdmin && !isPrivate);
+  const unitLang: Lang = isOriginal ? (recipe.originalLanguage === 'de' || recipe.originalLanguage === 'en' || recipe.originalLanguage === 'ar' ? recipe.originalLanguage : lang) : lang;
   const fav = favoriteIds.has(id);
   const hero = recipe.mainImage ?? cookedPhotos[0] ?? recipe.originalImages[0] ?? null;
   const author = personByUid.get(recipe.addedBy)?.name ?? recipe.addedByName;
@@ -244,7 +338,7 @@ export default function RecipeView() {
               await updateRecipe(id, { mainImage: `${path}` });
               toast(t('recipe.mainSet'));
             } catch (err) {
-              toast(errorMessage(err), 'error');
+              toast(uploadErrorMessage(err, t), 'error');
             }
           }}
         />
@@ -252,6 +346,20 @@ export default function RecipeView() {
 
       <div className="recipe-body">
         {recipe.deletedAt && <div className="callout callout-warn">{t('recipe.inTrash')}</div>}
+        {isPrivate && (
+          <div className="callout callout-private" role="note">
+            <Icon name="lock" />
+            <div>
+              <p>{t('privacy.banner')}</p>
+              {recipe.addedBy === user.uid && !recipe.deletedAt && (
+                <button type="button" className="btn btn-primary" onClick={() => setSharing(true)}>
+                  <Icon name="share" /> {t('privacy.share')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {canEdit && !recipe.deletedAt && <TranslateNow recipe={recipe} />}
         {canEdit && <SuggestionsPanel recipe={recipe} items={openSuggestions} focusId={focusSuggestion} />}
         <header className="recipe-head" dir={textDir} lang={isOriginal ? (recipe.originalLanguage === 'other' ? undefined : recipe.originalLanguage) : lang}>
           <h1 className="recipe-title">{text.title}</h1>
@@ -337,7 +445,7 @@ export default function RecipeView() {
                         ing={ing}
                         factor={factor}
                         locale={locale}
-                        t={t}
+                        unitLang={unitLang}
                         checked={checked.has(`${i}`)}
                         onToggle={() =>
                           setChecked((s) => {
@@ -354,6 +462,7 @@ export default function RecipeView() {
               ))}
             </div>
             <p className="muted small">{t('recipe.checkHint')}</p>
+            {hasNutrition(recipe.nutrition) && <NutritionView nutrition={recipe.nutrition} servings={base ? wanted : null} />}
           </section>
 
           <section className="steps" aria-labelledby="steps-h">
@@ -453,6 +562,7 @@ export default function RecipeView() {
 
       {lightbox && <Lightbox paths={lightbox.paths} index={lightbox.i} onClose={() => setLightbox(null)} />}
       {picker && <CollectionPicker recipeId={id} onClose={() => setPicker(false)} />}
+      {sharing && <ShareDialog recipeId={id} onClose={() => setSharing(false)} />}
     </article>
   );
 }

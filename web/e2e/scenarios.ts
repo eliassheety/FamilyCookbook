@@ -29,6 +29,8 @@ export const SCENARIOS: Scenario[] = [
   { name: 'home-member', role: 'member', path: () => '/', ready: '.browse .recipe-grid li' },
   { name: 'home-list', role: 'member', path: () => '/', ready: '.browse .recipe-grid li', act: async (p) => p.locator('.seg button').nth(1).click() },
   { name: 'home-filtered', role: 'admin', path: () => '/?l=lebanese,vegan&f=1', ready: '.active-chips' },
+  // Own private "try first" recipes: shelf on home (home-member) and the filter.
+  { name: 'home-private', role: 'member', path: () => '/?p=1', ready: '.browse .recipe-grid li .badge-private' },
   {
     name: 'home-search',
     role: 'admin',
@@ -53,17 +55,79 @@ export const SCENARIOS: Scenario[] = [
 
   { name: 'import-link', role: 'admin', path: () => '/import', ready: '.choice-grid' },
   { name: 'import-photos', role: 'admin', path: () => '/import', ready: '.choice-grid', act: clickTab(1) },
+  {
+    name: 'import-photos-filled',
+    role: 'member',
+    path: () => '/import',
+    ready: '.choice-grid',
+    act: async (p) => {
+      await clickTab(1)(p);
+      const fields = p.locator('form.panel input[dir=auto]');
+      await fields.nth(0).fill('Omas Pizzateig mit Sauerteig und Rosmarin');
+      await fields.nth(1).fill('nur das Rezept auf der linken Seite');
+      await p.locator('.toggle-row input').check();
+    },
+  },
   { name: 'import-manual', role: 'admin', path: () => '/import', ready: '.choice-grid', act: clickTab(2) },
   { name: 'new-recipe', role: 'member', path: () => '/new', ready: '.ing-unit' },
 
   { name: 'drafts', role: 'admin', path: () => '/drafts', ready: 'main li' },
   { name: 'draft-edit', role: 'admin', path: (uid) => `/drafts/ready-${uid}`, ready: '.ing-unit' },
   { name: 'draft-processing', role: 'member', path: (uid) => `/drafts/processing-${uid}`, ready: 'main .page, main .state' },
+  // Two recipes on one photo: the picker list, then the editor of the second one.
+  { name: 'draft-multi', role: 'member', path: (uid) => `/drafts/multi-${uid}`, ready: '.multi-list .multi-item' },
+  {
+    name: 'draft-multi-edit',
+    role: 'admin',
+    path: (uid) => `/drafts/multi-${uid}`,
+    ready: '.multi-list .multi-item',
+    act: async (p) => {
+      await p.locator('.multi-item .btn-primary').nth(1).click();
+      await p.locator('.ing-unit').first().waitFor();
+    },
+  },
 
   { name: 'recipe', role: 'admin', path: () => '/r/topfenpalatschinken', ready: '.step-list' },
   { name: 'recipe-member', role: 'member', path: () => '/r/warak-enab', ready: '.step-list' },
   { name: 'recipe-edit', role: 'admin', path: () => '/r/topfenpalatschinken/edit', ready: '.ing-unit' },
   { name: 'recipe-suggest', role: 'member', path: () => '/r/kipferl/edit', ready: '.ing-unit' },
+  // Private recipe: lock banner + share button, fraction/range amounts, count units.
+  { name: 'recipe-private', role: 'member', path: (uid) => `/r/private-${uid}`, ready: '.callout-private .btn-primary' },
+  {
+    name: 'recipe-nutrition',
+    role: 'admin',
+    path: (uid) => `/r/private-${uid}`,
+    ready: '.nutrition-view summary',
+    act: async (p) => {
+      await p.locator('.nutrition-view summary').click();
+      await p.locator('.stepper button').nth(1).click(); // 3 servings → totals column changes
+      await p.locator('.nutrition-table').waitFor();
+    },
+  },
+  {
+    name: 'recipe-share-dialog',
+    role: 'member',
+    path: (uid) => `/r/private-${uid}`,
+    ready: '.callout-private .btn-primary',
+    act: async (p) => {
+      await p.locator('.callout-private .btn-primary').click();
+      await p.locator('dialog[open]').waitFor();
+    },
+  },
+  // Editor of the private recipe: fractions/ranges in the amount field, nutrition section (open: has values), visibility choice.
+  { name: 'recipe-edit-private', role: 'member', path: (uid) => `/r/private-${uid}/edit`, ready: '.nutrition-edit[open] .nutrient-grid' },
+  {
+    name: 'recipe-edit-amount-error',
+    role: 'admin',
+    path: (uid) => `/r/private-${uid}/edit`,
+    ready: '.ing-amount',
+    act: async (p) => {
+      const amount = p.locator('.ing-amount').nth(3);
+      await amount.fill('ein bisschen');
+      await amount.blur();
+      await p.locator('.ing-error').waitFor();
+    },
+  },
 
   { name: 'collections', role: 'admin', path: () => '/c', ready: 'main a[href^="/c/"]' },
   { name: 'collection-view', role: 'admin', path: (uid) => `/c/xmas-${uid}`, ready: 'main a[href^="/r/"]' },

@@ -1922,8 +1922,13 @@ button.chip {
   padding-block-end: 10px;
   border-block-end: 1px dashed var(--mist);
 }
+/* The ingredient grid follows the width it actually has (container query), not the screen:
+   next to the source photos on a tablet the form is narrow even though the screen is wide. */
+.ing-rows {
+  container: ing-rows / inline-size;
+}
 .ing-grid {
-  /* Phones: amount | unit, the name across the full width, then note + row actions. */
+  /* Narrow: amount | unit, the name across the full width, then note + row actions. */
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas:
@@ -1948,11 +1953,23 @@ button.chip {
   grid-area: actions;
   justify-content: flex-end;
 }
-@media (min-width: 700px) {
+@container ing-rows (min-width: 640px) {
   .ing-grid {
-    grid-template-columns: minmax(6.5rem, 0.5fr) minmax(6.5rem, 0.5fr) 1.6fr 1fr auto;
+    grid-template-columns: 7.5rem 7.5rem minmax(0, 1.6fr) minmax(0, 1fr) auto;
     grid-template-areas: 'amount unit name note actions';
   }
+}
+.ing-error {
+  display: block;
+  grid-column: 1 / -1;
+  order: 1;
+}
+.field-error {
+  color: var(--sumac);
+}
+input[aria-invalid='true']:not([type='checkbox']):not([type='radio']) {
+  border-color: var(--sumac);
+  background: var(--sumac-soft);
 }
 .row-actions {
   display: flex;
@@ -2801,4 +2818,260 @@ figure.cooked {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ───────────── Private recipes ("try first") ───────────── */
+
+.badge-private {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-start: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--plate);
+  border: 2px solid var(--plate);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  font-variation-settings: 'wght' 620;
+}
+.callout-private {
+  background: var(--enamel);
+  border: 2px dashed var(--ink-soft);
+}
+.callout-private p {
+  margin: 0 0 10px;
+}
+.chip-private {
+  color: var(--ink);
+}
+.chip-private::before {
+  display: none;
+}
+.shelf-private .shelf-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.visibility-choice .choice-row,
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  border: 2px solid var(--mist);
+  background: var(--plate);
+  cursor: pointer;
+}
+.visibility-choice .choice-row.is-on {
+  border-color: var(--cobalt);
+  background: var(--cobalt-tint);
+}
+.visibility-choice .choice-row span,
+.toggle-row span {
+  flex: 1;
+  min-width: 0;
+}
+.visibility-choice small,
+.toggle-row span small {
+  display: block;
+  color: var(--ink-soft);
+}
+.visibility-choice input[type='radio'],
+.toggle-row input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  accent-color: var(--cobalt);
+}
+
+/* ───────────── Several recipes in one import ───────────── */
+
+.multi-list {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.multi-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--mist);
+  background: var(--plate);
+}
+.multi-item.is-saved {
+  background: var(--enamel);
+}
+.multi-num {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--cobalt);
+  color: var(--cobalt);
+  display: grid;
+  place-items: center;
+  font-variation-settings: 'wght' 650;
+}
+.multi-body {
+  flex: 1 1 12rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.multi-body small {
+  color: var(--ink-soft);
+}
+
+/* ───────────── Nutrition ───────────── */
+
+.nutrition-edit > summary,
+.nutrition-view > summary,
+.nutrition-items > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap);
+  cursor: pointer;
+  list-style: none;
+}
+.nutrition-edit > summary::-webkit-details-marker,
+.nutrition-view > summary::-webkit-details-marker,
+.nutrition-items > summary::-webkit-details-marker {
+  display: none;
+}
+.nutrition-edit > summary {
+  font-size: 1.05rem;
+  font-variation-settings: var(--display-soft);
+}
+.summary-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.summary-text small {
+  color: var(--ink-soft);
+  font-variation-settings: 'wght' 400;
+}
+.summary-chevron {
+  flex: none;
+  transition: transform 0.15s;
+}
+details[open] > summary .summary-chevron {
+  transform: rotate(180deg);
+}
+.nutrition-edit[open] {
+  gap: 12px;
+}
+.nutrient-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  align-items: end;
+  gap: 10px;
+}
+.nutrient-grid .field.is-sub > span {
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--mist);
+}
+.nutrition-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nutrition-item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.nutrition-item-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-block: 6px;
+  border-block-end: 1px dashed var(--mist);
+}
+.nutrition-item-list li.is-unsure {
+  background: var(--saffron-soft);
+}
+.nutrition-item-list .num {
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.nutrition-view {
+  margin-block-start: 16px;
+  padding: 4px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--mist);
+  background: var(--plate);
+}
+.nutrition-view .summary-text strong {
+  font-variation-settings: 'wght' 600;
+}
+.nutrition-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 6px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.nutrition-table th,
+.nutrition-table td {
+  padding: 6px 4px;
+  text-align: start;
+  border-block-end: 1px solid var(--mist);
+}
+.nutrition-table td {
+  text-align: end;
+  white-space: nowrap;
+}
+.nutrition-table thead th {
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  font-variation-settings: 'wght' 500;
+  text-align: end;
+}
+.nutrition-table tbody th {
+  font-variation-settings: 'wght' 450;
+}
+.nutrition-table tr.is-sub th {
+  padding-inline-start: 16px;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+}
+.translate-now p {
+  margin: 0 0 8px;
+}
+.nutrition-edit .btn-row .btn {
+  min-width: var(--tap-min);
+}
+.text-editor[dir='rtl'] .ing-amount {
+  text-align: right;
+}
+.layout-mini .badge-private {
+  inset-block-end: 4px;
+  inset-inline-start: 4px;
+  padding: 3px;
+}
+.layout-mini .badge-private span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
