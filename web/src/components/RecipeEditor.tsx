@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { Draft, Lang, Nutrition, RecipeText, SourceLang, SourceType, UncertainFlag, Visibility } from '@shared/types';
+import { remapFlagsOnMove, remapFlagsOnRemove, repairFlags } from '@shared/flags';
 import type { EditableRecipe } from '../data/api';
 import { AI_CALL_TIMEOUT, call } from '../firebase';
 import { replaceInField } from '../lib/fieldPath';
@@ -68,7 +69,10 @@ export function RecipeEditor({
   header?: React.ReactNode;
 }) {
   const { t, i18n } = useTranslation();
-  const [data, setData] = useState<EditableRecipe>(initial);
+  const [data, setData] = useState<EditableRecipe>(() => ({
+    ...initial,
+    flags: repairFlags(initial.flags, initial.text.original),
+  }));
   const [tab, setTab] = useState<Tab>('original');
   const [originalDirty, setOriginalDirty] = useState(false);
   const [translating, setTranslating] = useState(false);
@@ -94,6 +98,12 @@ export function RecipeEditor({
       text: replacement != null ? { ...d.text, original: replaceInField(d.text.original, flag.field, flag.text, replacement) } : d.text,
       flags: d.flags.filter((f) => f !== flag),
     }));
+
+  const handleRowMove = (list: 'ingredients' | 'steps', from: number, to: number) =>
+    setData((d) => ({ ...d, flags: remapFlagsOnMove(d.flags, list, from, to) }));
+
+  const handleRowRemove = (list: 'ingredients' | 'steps', index: number) =>
+    setData((d) => ({ ...d, flags: remapFlagsOnRemove(d.flags, list, index) }));
 
   async function retranslate() {
     setTranslating(true);
@@ -257,6 +267,8 @@ export function RecipeEditor({
             lang={textLang}
             flags={tab === 'original' ? data.flags : []}
             onResolveFlag={tab === 'original' ? resolveFlag : undefined}
+            onRowMove={tab === 'original' ? handleRowMove : undefined}
+            onRowRemove={tab === 'original' ? handleRowRemove : undefined}
             unitLang={unitLang}
           />
 

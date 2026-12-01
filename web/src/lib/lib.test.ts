@@ -117,7 +117,53 @@ describe('field paths', () => {
     expect(next.steps).toEqual(['a', 'c']);
     expect(t.steps).toEqual(['a', 'b']);
     expect(replaceInField(t, 'ingredients[0].name', 'burghul', 'bulgur').ingredients[0].name).toBe('bulgur');
+    expect(replaceInField(t, 'ingredients[0].amount', '1', '1/2').ingredients[0].amount).toBe(0.5);
+    expect(replaceInField(t, 'ingredients[0].amount', '1', '2-3').ingredients[0]).toMatchObject({ amount: 2, amountMax: 3 });
+    expect(replaceInField(t, 'ingredients[0].unit', 'kase', 'EL').ingredients[0].unit).toBe('tbsp');
     expect(setTextField(t, 'nope[3]', 'x')).toBe(t);
+  });
+});
+
+describe('flag repair and remapping', async () => {
+  const { repairFlags, remapFlagsOnMove, remapFlagsOnRemove } = await import('@shared/flags');
+  const recipe: RecipeText = {
+    title: 'Nusstorte',
+    ingredients: [
+      { amount: 10, unit: 'dkg', name: 'Nüsse' },
+      { amount: 10, unit: 'dkg', name: 'Zucker' },
+      { amount: 1, unit: 'pc', name: 'Dotter' },
+      { amount: 5, unit: 'dkg', name: 'Zucker' },
+    ],
+    steps: ['Alles mischen', 'Backen'],
+  };
+
+  it('relocates mismatched flags to the nearest matching ingredient', () => {
+    const out = repairFlags(
+      [
+        { field: 'ingredients[2].name', text: 'Nüsse', reason: 'kind unclear' },
+        { field: 'ingredients[2].name', text: 'Zucker', reason: 'brown or white' }, // closer to [1] or [3], distance 1 → [1]
+        { field: 'ingredients[4].name', text: 'Zucker', reason: 'frosting sugar' }, // closer to [3]
+      ],
+      recipe,
+    );
+    expect(out.map((f) => f.field)).toEqual(['ingredients[0].name', 'ingredients[1].name', 'ingredients[3].name']);
+  });
+
+  it('keeps flags aligned when moving or removing rows', () => {
+    const flags = [
+      { field: 'ingredients[0].name', text: 'Nüsse', reason: 'r' },
+      { field: 'ingredients[2].amount', text: '1', reason: 'r' },
+      { field: 'steps[1]', text: 'Backen', reason: 'r' },
+    ];
+    expect(remapFlagsOnMove(flags, 'ingredients', 0, 1).map((f) => f.field)).toEqual([
+      'ingredients[1].name',
+      'ingredients[2].amount',
+      'steps[1]',
+    ]);
+    expect(remapFlagsOnRemove(flags, 'ingredients', 0).map((f) => f.field)).toEqual([
+      'ingredients[1].amount',
+      'steps[1]',
+    ]);
   });
 });
 

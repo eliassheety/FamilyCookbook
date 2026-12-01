@@ -114,4 +114,40 @@ describe('repairExtraction', () => {
     const ar = repairExtraction({ isRecipe: true, originalLanguage: 'ar', text: { original: t, de: t, en: t, ar: t }, labels: [], flags: [] }, labels);
     expect(ar.text.ar).toBeUndefined();
   });
+
+  it('relocates mis-indexed flags onto the ingredient/step that actually contains the flagged text', () => {
+    const out = repairExtraction(
+      {
+        isRecipe: true,
+        originalLanguage: 'de',
+        text: {
+          original: {
+            title: 'Nusskuchen',
+            ingredients: [
+              { amount: 10, unit: 'dkg', name: 'Nüsse' },
+              { amount: 10, unit: 'dkg', name: 'Zucker' },
+              { amount: 1, unit: 'pc', name: 'Dotter' },
+              { amount: 0.5, unit: 'tsp', name: 'Zimt' },
+            ],
+            steps: ['Dotter mit Zucker schaumig rühren.', 'Nüsse und Zimt unterheben.'],
+          },
+        },
+        labels: [],
+        flags: [
+          // Off-by-2 on ingredient name: pointed at Dotter [2], actually Nüsse [0]
+          { field: 'ingredients[2].name', text: 'Nüsse', reason: 'unclear kind', alternatives: ['geriebene Nüsse'] },
+          // Off-by-1 on ingredient amount (fraction form vs decimal 0.5)
+          { field: 'ingredients[2].amount', text: '1/2', reason: 'could be 1/2 or 1/4', alternatives: ['1/4'] },
+          // Off-by-1 on step
+          { field: 'steps[0]', text: 'unterheben', reason: 'handwriting unclear', alternatives: ['einrühren'] },
+        ],
+      },
+      labels,
+    );
+    expect(out.flags.map((f) => [f.field, f.text])).toEqual([
+      ['ingredients[0].name', 'Nüsse'],
+      ['ingredients[3].amount', '1/2'],
+      ['steps[1]', 'unterheben'],
+    ]);
+  });
 });
