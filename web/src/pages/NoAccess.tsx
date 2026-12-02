@@ -63,7 +63,7 @@ export default function NoAccess() {
   return (
     <div className="welcome">
       <div className="welcome-plate">
-        <img src="/icons/icon.svg" alt="" width={72} height={72} />
+        <img src="/icons/icon-192.png" alt="" width={72} height={72} />
         {state === 'pending' ? (
           <>
             <h1>{t('auth.requested')}</h1>
