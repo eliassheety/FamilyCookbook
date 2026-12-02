@@ -214,6 +214,7 @@ const en = {
     pause: 'Pause',
     resume: 'Continue',
     stop: 'Done',
+    restart: 'Start over',
     clipsLabel: 'Recordings',
     partN: 'Part {{n}}',
     removeClip: 'Remove recording',

@@ -1240,6 +1240,17 @@ html[data-text-size='large'] .nav-item {
   width: 100%;
   min-height: 54px;
 }
+.voice-restart-btn {
+  width: 100%;
+  justify-content: center;
+  color: var(--danger);
+}
+.voice-idle .voice-restart-btn {
+  background: var(--danger-soft);
+}
+.voice-live .voice-restart-btn {
+  margin-top: -2px;
+}
 
 .voice-clips {
   list-style: none;

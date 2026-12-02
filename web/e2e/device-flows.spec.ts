@@ -295,6 +295,21 @@ test.describe('device simulator flows (Android / iOS install & cooking wake lock
       await expect(page.locator('.voice-clips .voice-clip')).toHaveCount(1);
       await expect(page.locator('.voice-clips audio')).toHaveCount(1);
 
+      // Start over from idle deletes the saved clip and immediately begins a fresh recording
+      await page.locator('.voice-idle .voice-restart-btn').click();
+      await expect(page.locator('.voice-live.is-recording')).toBeVisible();
+      await expect(page.locator('.voice-clips')).toHaveCount(0);
+
+      // Start over while actively recording discards the current take and keeps recording fresh
+      await page.locator('.voice-live .voice-restart-btn').click();
+      await expect(page.locator('.voice-live.is-recording')).toBeVisible();
+      await expect(page.locator('.voice-timer')).toHaveText('00:00');
+      await expect(page.locator('.voice-clips')).toHaveCount(0);
+
+      // Finish the fresh take and submit
+      await page.locator('.voice-controls button').nth(1).click();
+      await expect(page.locator('.voice-clips .voice-clip')).toHaveCount(1);
+
       // Submit creates a voice draft in Firestore/Storage emulator and navigates to /drafts/:id
       await page.locator('.voice-panel button[type="submit"]').click();
       await expect(page).toHaveURL(/\/drafts\/.+$/);

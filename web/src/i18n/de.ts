@@ -216,6 +216,7 @@ export default defineLocale({
     pause: 'Pause',
     resume: 'Weiter',
     stop: 'Fertig',
+    restart: 'Von vorne starten',
     clipsLabel: 'Aufnahmen',
     partN: 'Teil {{n}}',
     removeClip: 'Aufnahme entfernen',

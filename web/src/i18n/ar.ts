@@ -227,6 +227,7 @@ export default defineLocale({
     pause: 'وقّف شوي',
     resume: 'كمّل',
     stop: 'خلّصت',
+    restart: 'بلّش من الأول',
     clipsLabel: 'التسجيلات',
     partN: 'المقطع {{n}}',
     removeClip: 'احذف التسجيل',

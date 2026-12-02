@@ -118,6 +118,31 @@ export default function VoiceImport({
     streamRef.current = null;
   }
 
+  function clearAllClips() {
+    for (const c of clipsRef.current) URL.revokeObjectURL(c.url);
+    clipsRef.current = [];
+    setClips([]);
+  }
+
+  function abortActiveRecorder(keepStream: boolean) {
+    const old = recorderRef.current;
+    recorderRef.current = null;
+    chunksRef.current = [];
+    if (old) {
+      old.ondataavailable = null;
+      old.onstop = null;
+      old.onerror = null;
+      if (old.state !== 'inactive') {
+        try {
+          old.stop();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (!keepStream) stopTracks();
+  }
+
   function flushChunks(finalMime: string) {
     if (!chunksRef.current.length) return;
     const blob = new Blob(chunksRef.current, { type: finalMime });
@@ -129,33 +154,36 @@ export default function VoiceImport({
     }
   }
 
-  async function startRecording() {
-    if (clips.length >= MAX_VOICE_CLIPS) {
+  async function startRecording(opts?: { reuseStream?: MediaStream; ignoreClipLimit?: boolean }) {
+    if (!opts?.ignoreClipLimit && clips.length >= MAX_VOICE_CLIPS) {
       setLocalErr(t('voice.tooManyClips', { max: MAX_VOICE_CLIPS }));
       return;
     }
     setLocalErr(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = opts?.reuseStream ?? (await navigator.mediaDevices.getUserMedia({ audio: true }));
       streamRef.current = stream;
       const mimeType = pickRecorderMime();
-      const opts: MediaRecorderOptions = { audioBitsPerSecond: VOICE_BITRATE };
-      if (mimeType) opts.mimeType = mimeType;
-      const rec = new MediaRecorder(stream, opts);
+      const recOpts: MediaRecorderOptions = { audioBitsPerSecond: VOICE_BITRATE };
+      if (mimeType) recOpts.mimeType = mimeType;
+      const rec = new MediaRecorder(stream, recOpts);
       chunksRef.current = [];
       elapsedRef.current = 0;
       setElapsed(0);
 
       rec.ondataavailable = (ev) => {
+        if (recorderRef.current !== rec) return;
         if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       rec.onstop = () => {
+        if (recorderRef.current !== rec) return;
         stopTracks();
         recorderRef.current = null;
         setRecState('idle');
         flushChunks(rec.mimeType || mimeType || 'audio/webm');
       };
       rec.onerror = () => {
+        if (recorderRef.current !== rec) return;
         stopTracks();
         recorderRef.current = null;
         setRecState('idle');
@@ -170,8 +198,20 @@ export default function VoiceImport({
       setRecState('recording');
     } catch {
       stopTracks();
+      setRecState('idle');
       setLocalErr(t('voice.micDenied'));
     }
+  }
+
+  async function restartRecording() {
+    clearAllClips();
+    const s = streamRef.current;
+    const tracks = s && typeof s.getTracks === 'function' ? s.getTracks() : [];
+    const liveStream = s && tracks.length > 0 && tracks.every((tr) => tr.readyState !== 'ended') ? s : null;
+    abortActiveRecorder(!!liveStream);
+    elapsedRef.current = 0;
+    setElapsed(0);
+    await startRecording({ reuseStream: liveStream ?? undefined, ignoreClipLimit: true });
   }
 
   function pauseOrResume() {
@@ -313,6 +353,13 @@ export default function VoiceImport({
     setInterim('');
   }
 
+  function restartDictation() {
+    stopDictation();
+    setTranscript('');
+    setInterim('');
+    startDictation();
+  }
+
   function switchMode(next: 'record' | 'dictate') {
     if (next === mode) return;
     stopRecording();
@@ -402,6 +449,13 @@ export default function VoiceImport({
                 </button>
               )}
 
+              {canRecord && clips.length > 0 && (
+                <button type="button" className="btn btn-soft voice-restart-btn" onClick={() => void restartRecording()}>
+                  <Icon name="refresh" />
+                  <span>{t('voice.restart')}</span>
+                </button>
+              )}
+
               <div className="voice-upload-row">
                 <input
                   ref={fileInputRef}
@@ -444,6 +498,10 @@ export default function VoiceImport({
                   <span>{t('voice.stop')}</span>
                 </button>
               </div>
+              <button type="button" className="btn btn-link voice-restart-btn" onClick={() => void restartRecording()}>
+                <Icon name="refresh" />
+                <span>{t('voice.restart')}</span>
+              </button>
             </div>
           )}
 
@@ -494,6 +552,12 @@ export default function VoiceImport({
                 </button>
               )}
             </div>
+          )}
+          {canDictate && (dictating || transcript.trim() || interim.trim()) && (
+            <button type="button" className="btn btn-link voice-restart-btn" onClick={restartDictation}>
+              <Icon name="refresh" />
+              <span>{t('voice.restart')}</span>
+            </button>
           )}
           {dictating && (
             <p className="voice-live-pill" role="status" aria-live="polite">
