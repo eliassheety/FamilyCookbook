@@ -70,9 +70,9 @@
   --sumac-soft: var(--danger-soft);
   --herb: var(--accent);
 
-  /* ── Typography ── */
-  --font-display: 'Newsreader', 'Amiri', 'Newsreader Fallback', Georgia, serif;
-  --font-body: 'Source Sans 3 Variable', 'Noto Naskh Arabic Variable', 'Source Sans Fallback', system-ui, sans-serif;
+  /* ── Typography (Latin defaults on :root; Arabic webfonts only applied on [lang='ar'] / [dir='rtl'] so DE/EN pages never download 92–100 KB Arabic fonts) ── */
+  --font-display: 'Newsreader', 'Newsreader Fallback', Georgia, serif;
+  --font-body: 'Source Sans 3 Variable', 'Source Sans Fallback', system-ui, sans-serif;
   --font: var(--font-body);
   --display: normal;
   --display-soft: normal;
@@ -103,6 +103,9 @@ body {
 
 [lang='ar'],
 [dir='rtl'] {
+  --font-display: 'Amiri', 'Newsreader', 'Newsreader Fallback', Georgia, serif;
+  --font-body: 'Noto Naskh Arabic Variable', 'Source Sans 3 Variable', 'Source Sans Fallback', system-ui, sans-serif;
+  font-family: var(--font-body);
   line-height: 1.78;
 }
 

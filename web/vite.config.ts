@@ -71,6 +71,7 @@ export default defineConfig({
             { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/](?!functions)/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler|i18next|react-i18next)[\\/]/ },
             { name: 'ui', test: /src[\\/]components[\\/](States|Icon|Layout|Toast|Modal|InstallApp)\./ },
+            { name: 'recipe-core', test: /src[\\/](lib[\\/](filter|recipeText|image|seen)|components[\\/](StorageImage|LabelChip))\./ },
           ],
         },
       },

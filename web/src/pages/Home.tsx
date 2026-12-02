@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, memo, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useCookbook } from '../data/cookbook';
@@ -10,12 +10,70 @@ import { useLineClamp } from '../lib/useLineClamp';
 import { iso } from '../lib/recipeText';
 import { RecipeCard, useAddedAgo } from '../components/RecipeCard';
 import { LabelChip } from '../components/LabelChip';
-import { FilterSheet, type FilterState } from '../components/FilterSheet';
+import type { FilterState } from '../components/FilterSheet';
 import { Empty, ErrorState, Spinner } from '../components/States';
 import { Icon } from '../components/Icon';
 import { DishArt } from '../components/DishArt';
 import { InstallBanner } from '../components/InstallApp';
+import type { LabelDoc } from '../data/types';
 import { LANGS } from '../i18n';
+
+const FilterSheet = lazy(() => import('../components/FilterSheet').then((m) => ({ default: m.FilterSheet })));
+
+type QuickItem = 'fav' | 'mine' | { id: string; count: number };
+
+/** Isolated so useLineClamp re-renders only these few filter chips instead of every RecipeCard on Home. */
+const QuickFilterBar = memo(function QuickFilterBar({
+  quick,
+  clampKey,
+  filtering,
+  filterCount,
+  labelById,
+  onOpenSheet,
+  onToggleLabel,
+  onPrivate,
+  onFavorites,
+}: {
+  quick: QuickItem[];
+  clampKey: string;
+  filtering: boolean;
+  filterCount: number;
+  labelById: Map<string, LabelDoc>;
+  onOpenSheet: () => void;
+  onToggleLabel: (id: string) => void;
+  onPrivate: () => void;
+  onFavorites: () => void;
+}) {
+  const { t } = useTranslation();
+  const barRef = useRef<HTMLDivElement>(null);
+  const shown = useLineClamp(barRef, quick.length, clampKey);
+  return (
+    <div className="filter-bar" ref={barRef} role="group" aria-label={filtering ? t('home.narrowDown') : t('home.suggested')}>
+      <button className={`btn btn-soft filter-open${filterCount ? ' has-count' : ''}`} onClick={onOpenSheet} aria-haspopup="dialog">
+        <Icon name="filter" /> {t('home.allFilters')}
+        {filterCount > 0 && <span className="pill">{filterCount}</span>}
+      </button>
+      {quick.slice(0, shown).map((q) =>
+        q === 'mine' ? (
+          <button key="mine" type="button" className="chip chip-private" aria-pressed={false} onClick={onPrivate}>
+            <Icon name="lock" size={18} /> {t('privacy.filter')}
+          </button>
+        ) : q === 'fav' ? (
+          <button key="fav" type="button" className="chip chip-fav" aria-pressed={false} onClick={onFavorites}>
+            <Icon name="heart" size={18} /> {t('home.favorites')}
+          </button>
+        ) : (
+          <LabelChip key={q.id} id={q.id} label={labelById.get(q.id)} count={q.count} suggest={filtering} onClick={() => onToggleLabel(q.id)} />
+        ),
+      )}
+      {shown < quick.length && (
+        <button type="button" className="chip chip-more" onClick={onOpenSheet} aria-haspopup="dialog">
+          {t('home.moreFilters', { count: quick.length - shown })}
+        </button>
+      )}
+    </div>
+  );
+});
 
 /** Below this many recipes the whole cookbook fits on one screen – no shelves, just the list. */
 const SHELF_MIN = 5;
@@ -89,8 +147,7 @@ export default function Home() {
     ],
     [privateOnly, mine.length, favoritesOnly, favoriteIds.size, filtering, suggestions],
   );
-  const barRef = useRef<HTMLDivElement>(null);
-  const shown = useLineClamp(barRef, quick.length, `${lang}|${quick.map((x) => (typeof x === 'string' ? x : `${x.id}:${x.count}`)).join(',')}|${filterCount}`);
+  const clampKey = `${lang}|${quick.map((x) => (typeof x === 'string' ? x : `${x.id}:${x.count}`)).join(',')}|${filterCount}`;
 
   const showShelves = !filtering && live.length >= SHELF_MIN;
   const fresh = useMemo(() => (showShelves ? newRecipes(live, now).slice(0, 10) : []), [showShelves, live, now]);
@@ -214,7 +271,7 @@ export default function Home() {
               <ul className="shelf-track" data-carousel>
                 {fresh.map((r, i) => (
                   <li key={r.id}>
-                    <RecipeCard recipe={r} layout="feature" priority={i < 2} unseen={unseenIds.has(r.id)} addedBy={addedAgo(r, nameOf(r.addedBy, r.addedByName), now)} />
+                    <RecipeCard recipe={r} layout="feature" priority={i < 2} lcpKey={i === 0 ? 'fkb.lcpHome' : undefined} unseen={unseenIds.has(r.id)} addedBy={addedAgo(r, nameOf(r.addedBy, r.addedByName), now)} />
                   </li>
                 ))}
               </ul>
@@ -264,30 +321,17 @@ export default function Home() {
             </div>
 
             {/* One wrapping row, never wider than the screen: at most two lines, the rest behind "+N". */}
-            <div className="filter-bar" ref={barRef} role="group" aria-label={filtering ? t('home.narrowDown') : t('home.suggested')}>
-              <button className={`btn btn-soft filter-open${filterCount ? ' has-count' : ''}`} onClick={() => setSheet(true)} aria-haspopup="dialog">
-                <Icon name="filter" /> {t('home.allFilters')}
-                {filterCount > 0 && <span className="pill">{filterCount}</span>}
-              </button>
-              {quick.slice(0, shown).map((q) =>
-                q === 'mine' ? (
-                  <button key="mine" type="button" className="chip chip-private" aria-pressed={false} onClick={() => update({ p: '1' })}>
-                    <Icon name="lock" size={18} /> {t('privacy.filter')}
-                  </button>
-                ) : q === 'fav' ? (
-                  <button key="fav" type="button" className="chip chip-fav" aria-pressed={false} onClick={() => update({ f: '1' })}>
-                    <Icon name="heart" size={18} /> {t('home.favorites')}
-                  </button>
-                ) : (
-                  <LabelChip key={q.id} id={q.id} label={labelById.get(q.id)} count={q.count} suggest={filtering} onClick={() => toggleLabel(q.id)} />
-                ),
-              )}
-              {shown < quick.length && (
-                <button type="button" className="chip chip-more" onClick={() => setSheet(true)} aria-haspopup="dialog">
-                  {t('home.moreFilters', { count: quick.length - shown })}
-                </button>
-              )}
-            </div>
+            <QuickFilterBar
+              quick={quick}
+              clampKey={clampKey}
+              filtering={filtering}
+              filterCount={filterCount}
+              labelById={labelById}
+              onOpenSheet={() => setSheet(true)}
+              onToggleLabel={toggleLabel}
+              onPrivate={() => update({ p: '1' })}
+              onFavorites={() => update({ f: '1' })}
+            />
 
             {filtering && (
               <div className="chips active-chips" aria-label={t('home.activeFilters')}>
@@ -383,13 +427,15 @@ export default function Home() {
       )}
 
       {sheet && (
-        <FilterSheet
-          live={live}
-          query={q}
-          initial={{ labels: active, author, source, favoritesOnly }}
-          onApply={applySheet}
-          onClose={() => setSheet(false)}
-        />
+        <Suspense fallback={null}>
+          <FilterSheet
+            live={live}
+            query={q}
+            initial={{ labels: active, author, source, favoritesOnly }}
+            onApply={applySheet}
+            onClose={() => setSheet(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

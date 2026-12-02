@@ -1,35 +1,51 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { collection, doc, getDoc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
-import type { Ingredient, Lang } from '@shared/types';
+import { collection, doc, getDoc, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import { NUTRIENT_KEYS, type Ingredient, type Lang, type Nutrition } from '@shared/types';
 import { unitName } from '@shared/units';
 import { db } from '../firebase';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
-import { autoTranslateRecipe, missingTranslations, publishRecipe, savePrivateNote, setFavorite, trashRecipe, updateRecipe, uploadDisplayPhoto } from '../data/api';
+import { autoTranslateRecipe, missingTranslations, savePrivateNote, setFavorite, trashRecipe, updateRecipe } from '../data/api';
 import { availableRecipeLangs, dirFor, iso, pickRecipeLang, type RecipeLangChoice } from '../lib/recipeText';
 import { sourceKey } from '../lib/filter';
 import { formatIngredientAmount, servingsFactor } from '../lib/scale';
 import { useWakeLock } from '../lib/wakeLock';
-import { aiErrorMessage } from '../lib/aiErrors';
-import { uploadErrorMessage } from '../lib/image';
-import { NutritionView, hasNutrition } from '../components/Nutrition';
-import { Modal } from '../components/Modal';
-import { PhotoPicker } from '../components/PhotoPicker';
 import { intlLocale } from '../i18n';
 import { StorageImage } from '../components/StorageImage';
-import { Lightbox } from '../components/Lightbox';
 import { LabelChip } from '../components/LabelChip';
 import { markSeen } from '../lib/seen';
-import { Comments, useComments } from '../components/Comments';
-import { CollectionPicker } from '../components/CollectionPicker';
-import { VersionHistory } from '../components/VersionHistory';
 import { Icon } from '../components/Icon';
 import { NotFound, Spinner, errorMessage } from '../components/States';
 import { useToast } from '../components/Toast';
-import { SuggestionCard } from '../components/SuggestionCard';
-import type { RecipeDoc, SuggestionDoc } from '../data/types';
+import type { CommentDoc, RecipeDoc, SuggestionDoc } from '../data/types';
+
+const NutritionView = lazy(() => import('../components/NutritionView'));
+const Comments = lazy(() => import('../components/Comments').then((m) => ({ default: m.Comments })));
+const Lightbox = lazy(() => import('../components/Lightbox').then((m) => ({ default: m.Lightbox })));
+const CollectionPicker = lazy(() => import('../components/CollectionPicker').then((m) => ({ default: m.CollectionPicker })));
+const VersionHistory = lazy(() => import('../components/VersionHistory').then((m) => ({ default: m.VersionHistory })));
+const SuggestionCard = lazy(() => import('../components/SuggestionCard').then((m) => ({ default: m.SuggestionCard })));
+const SharePrivateDialog = lazy(() => import('../components/SharePrivateDialog'));
+
+function hasNutrition(n: Nutrition | null | undefined): n is Nutrition {
+  return !!n && NUTRIENT_KEYS.some((k) => n.perServing?.[k] != null);
+}
+
+function useRecipeComments(recipeId: string) {
+  const [comments, setComments] = useState<CommentDoc[] | null>(null);
+  useEffect(
+    () =>
+      onSnapshot(
+        query(collection(db, 'recipes', recipeId, 'comments'), orderBy('createdAt', 'asc')),
+        (s) => setComments(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentDoc, 'id'>) }))),
+        () => setComments([]),
+      ),
+    [recipeId],
+  );
+  return comments;
+}
 
 function IngredientRow({ ing, factor, locale, unitLang, checked, onToggle }: { ing: Ingredient; factor: number; locale: string; unitLang: Lang; checked: boolean; onToggle: () => void }) {
   const amt = formatIngredientAmount(ing, factor, locale);
@@ -89,65 +105,15 @@ function SuggestionsPanel({ recipe, items, focusId }: { recipe: RecipeDoc; items
         </button>
       </h2>
       {open && (
-        <ul className="admin-list">
-          {items.map((s) => (
-            <SuggestionCard key={s.id} s={s} recipe={recipe} showRecipeLink={false} highlight={s.id === focusId} />
-          ))}
-        </ul>
+        <Suspense fallback={null}>
+          <ul className="admin-list">
+            {items.map((s) => (
+              <SuggestionCard key={s.id} s={s} recipe={recipe} showRecipeLink={false} highlight={s.id === focusId} />
+            ))}
+          </ul>
+        </Suspense>
       )}
     </section>
-  );
-}
-
-/** "Share with the family" for a private recipe — optionally with a photo of the result and a comment. */
-function ShareDialog({ recipeId, onClose }: { recipeId: string; onClose: () => void }) {
-  const { t } = useTranslation();
-  const { user, displayName } = useMemberSession();
-  const toast = useToast();
-  const [text, setText] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
-  async function share() {
-    setBusy(true);
-    try {
-      await publishRecipe(recipeId);
-      if (text.trim() || files.length) {
-        const ref = doc(collection(db, 'recipes', recipeId, 'comments'));
-        const imagePaths: string[] = [];
-        for (let i = 0; i < files.length; i++) imagePaths.push(await uploadDisplayPhoto(`comments/${recipeId}/${ref.id}/${i}.jpg`, files[i]));
-        await setDoc(ref, { authorUid: user.uid, authorName: displayName, text: text.trim(), imagePaths, mentions: [], createdAt: serverTimestamp(), editedAt: null });
-      }
-      toast(t('privacy.shared'));
-      onClose();
-    } catch (e) {
-      toast(uploadErrorMessage(e, t), 'error');
-      setBusy(false);
-    }
-  }
-  return (
-    <Modal
-      title={t('privacy.shareTitle')}
-      onClose={onClose}
-      footer={
-        <button type="button" className="btn btn-primary btn-lg" onClick={share} disabled={busy}>
-          <Icon name="share" /> {busy ? t('common.saving') : t('privacy.shareNow')}
-        </button>
-      }
-    >
-      <div className="stack">
-        <p>{t('privacy.shareBody')}</p>
-        <div className="field">
-          <span>
-            {t('privacy.sharePhoto')} <small>({t('common.optional')})</small>
-          </span>
-          <PhotoPicker files={files} onChange={setFiles} max={1} showPages={false} />
-        </div>
-        <label className="field">
-          <span>{t('privacy.shareComment')}</span>
-          <textarea rows={3} dir="auto" value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
-      </div>
-    </Modal>
   );
 }
 
@@ -176,6 +142,7 @@ function TranslateNow({ recipe }: { recipe: RecipeDoc }) {
               await autoTranslateRecipe(recipe.id, recipe);
               toast(t('recipe.translatedNow'));
             } catch (e) {
+              const { aiErrorMessage } = await import('../lib/aiErrors');
               setErr(aiErrorMessage(e, t));
             } finally {
               setBusy(false);
@@ -195,10 +162,24 @@ export default function RecipeView() {
   const lang = i18n.language as Lang;
   const nav = useNavigate();
   const toast = useToast();
-  const { recipeById, recipesLoaded, labelById, favoriteIds, personByUid } = useCookbook();
+  const { recipeById, recipesLoaded, labelsLoaded, labelById, favoriteIds, personByUid } = useCookbook();
   const { user, isAdmin } = useMemberSession();
-  const recipe = recipeById.get(id);
-  const comments = useComments(id);
+  const liveRecipe = recipeById.get(id);
+  const [directRecipe, setDirectRecipe] = useState<{ id: string; doc: RecipeDoc | null } | null>(null);
+  // Direct landing on /r/:id: subscribe to this single recipe doc (~2 KB) so Firestore serves it
+  // immediately from persistentLocalCache when available instead of waiting on a network getDoc or all family recipes.
+  useEffect(() => {
+    if (liveRecipe || recipesLoaded || !id) return;
+    return onSnapshot(
+      doc(db, 'recipes', id),
+      (s) => setDirectRecipe({ id, doc: s.exists() ? ({ id: s.id, ...(s.data() as Omit<RecipeDoc, 'id'>) } as RecipeDoc) : null }),
+      () => setDirectRecipe({ id, doc: null }),
+    );
+  }, [id, liveRecipe, recipesLoaded]);
+
+  const directHit = directRecipe?.id === id ? directRecipe : null;
+  const recipe = liveRecipe ?? directHit?.doc ?? undefined;
+  const comments = useRecipeComments(id);
   const [params] = useSearchParams();
   const focusSuggestion = params.get('suggestion');
   const mayDecide = !!recipe && (recipe.addedBy === user.uid || isAdmin);
@@ -237,8 +218,9 @@ export default function RecipeView() {
 
   const cookedPhotos = useMemo(() => (comments ?? []).flatMap((c) => c.imagePaths ?? []), [comments]);
 
-  if (!recipesLoaded) return <Spinner />;
+  if (!recipe && !recipesLoaded && !directHit) return <Spinner />;
   if (!recipe) return <NotFound text={t('recipe.notFound')} />;
+  if (recipe.labels.length > 0 && !labelsLoaded) return <Spinner />;
   if (recipe.deletedAt && !isAdmin) return <NotFound text={t('recipe.inTrash')} />;
 
   const choices = availableRecipeLangs(recipe);
@@ -279,7 +261,7 @@ export default function RecipeView() {
       <div className="recipe-hero">
         {hero ? (
           <button className="hero-img" onClick={() => setLightbox({ paths: [hero], i: 0 })} aria-label={text.title}>
-            <StorageImage path={hero} alt="" loading="eager" fetchPriority="high" />
+            <StorageImage path={hero} alt="" loading="eager" fetchPriority="high" lcpKey={`fkb.lcp:${id}`} />
           </button>
         ) : (
           <div className="hero-img hero-empty" aria-hidden="true">
@@ -343,10 +325,12 @@ export default function RecipeView() {
             e.target.value = '';
             if (!f) return;
             try {
+              const { uploadDisplayPhoto } = await import('../data/api');
               const path = await uploadDisplayPhoto(`recipes/${id}/main.jpg`, f);
               await updateRecipe(id, { mainImage: `${path}` });
               toast(t('recipe.mainSet'));
             } catch (err) {
+              const { uploadErrorMessage } = await import('../lib/image');
               toast(uploadErrorMessage(err, t), 'error');
             }
           }}
@@ -493,7 +477,11 @@ export default function RecipeView() {
               ))}
             </div>
             <p className="muted small">{t('recipe.checkHint')}</p>
-            {hasNutrition(recipe.nutrition) && <NutritionView nutrition={recipe.nutrition} servings={base ? wanted : null} />}
+            {hasNutrition(recipe.nutrition) && (
+              <Suspense fallback={null}>
+                <NutritionView nutrition={recipe.nutrition} servings={base ? wanted : null} />
+              </Suspense>
+            )}
           </section>
 
           <section className="steps" aria-labelledby="steps-h">
@@ -581,19 +569,35 @@ export default function RecipeView() {
           />
         </section>
 
-        <Comments recipeId={id} comments={comments} />
+        <Suspense fallback={null}>
+          <Comments recipeId={id} comments={comments} />
+        </Suspense>
 
         {canEdit && showHistory && (
           <section aria-labelledby="hist-h">
             <h2 id="hist-h">{t('recipe.history')}</h2>
-            <VersionHistory recipeId={id} />
+            <Suspense fallback={null}>
+              <VersionHistory recipeId={id} />
+            </Suspense>
           </section>
         )}
       </div>
 
-      {lightbox && <Lightbox paths={lightbox.paths} index={lightbox.i} onClose={() => setLightbox(null)} />}
-      {picker && <CollectionPicker recipeId={id} onClose={() => setPicker(false)} />}
-      {sharing && <ShareDialog recipeId={id} onClose={() => setSharing(false)} />}
+      {lightbox && (
+        <Suspense fallback={null}>
+          <Lightbox paths={lightbox.paths} index={lightbox.i} onClose={() => setLightbox(null)} />
+        </Suspense>
+      )}
+      {picker && (
+        <Suspense fallback={null}>
+          <CollectionPicker recipeId={id} onClose={() => setPicker(false)} />
+        </Suspense>
+      )}
+      {sharing && (
+        <Suspense fallback={null}>
+          <SharePrivateDialog recipeId={id} onClose={() => setSharing(false)} />
+        </Suspense>
+      )}
     </article>
   );
 }
