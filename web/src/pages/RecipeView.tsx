@@ -166,19 +166,15 @@ export default function RecipeView() {
   const { user, isAdmin } = useMemberSession();
   const liveRecipe = recipeById.get(id);
   const [directRecipe, setDirectRecipe] = useState<{ id: string; doc: RecipeDoc | null } | null>(null);
-  // Direct landing on /r/:id: fetch this single recipe doc (~2 KB) right away instead of waiting for all family recipes.
+  // Direct landing on /r/:id: subscribe to this single recipe doc (~2 KB) so Firestore serves it
+  // immediately from persistentLocalCache when available instead of waiting on a network getDoc or all family recipes.
   useEffect(() => {
     if (liveRecipe || recipesLoaded || !id) return;
-    let alive = true;
-    getDoc(doc(db, 'recipes', id))
-      .then((s) => {
-        if (!alive) return;
-        setDirectRecipe({ id, doc: s.exists() ? ({ id: s.id, ...(s.data() as Omit<RecipeDoc, 'id'>) } as RecipeDoc) : null });
-      })
-      .catch(() => alive && setDirectRecipe({ id, doc: null }));
-    return () => {
-      alive = false;
-    };
+    return onSnapshot(
+      doc(db, 'recipes', id),
+      (s) => setDirectRecipe({ id, doc: s.exists() ? ({ id: s.id, ...(s.data() as Omit<RecipeDoc, 'id'>) } as RecipeDoc) : null }),
+      () => setDirectRecipe({ id, doc: null }),
+    );
   }, [id, liveRecipe, recipesLoaded]);
 
   const directHit = directRecipe?.id === id ? directRecipe : null;

@@ -50,7 +50,7 @@ export function forgetImageUrl(path: string) {
   persist();
 }
 
-export function useImageUrl(path: string | null | undefined, retry = 0): string | null {
+export function useImageUrl(path: string | null | undefined, retry = 0, enabled = true): string | null {
   const [url, setUrl] = useState<string | null>(() => (path ? (memory.get(path) ?? (/^(https?:|blob:|data:)/.test(path) ? path : null)) : null));
   useEffect(() => {
     let alive = true;
@@ -58,13 +58,14 @@ export function useImageUrl(path: string | null | undefined, retry = 0): string 
       setUrl(null);
       return;
     }
+    if (!enabled && !memory.has(path) && !/^(https?:|blob:|data:)/.test(path)) return;
     resolveImageUrl(path)
       .then((u) => alive && setUrl(u))
       .catch(() => alive && setUrl(null));
     return () => {
       alive = false;
     };
-  }, [path, retry]);
+  }, [path, retry, enabled]);
   return url;
 }
 
@@ -78,8 +79,32 @@ export function StorageImage({
   // A remembered download URL goes stale when a file is rewritten with a new token (e.g. the
   // function-made thumb.jpg): on a load error forget it and resolve a fresh URL once.
   const [retry, setRetry] = useState(0);
+  const eager = rest.loading === 'eager';
+  const [nearViewport, setNearViewport] = useState(() => eager || !path || memory.has(path) || /^(https?:|blob:|data:)/.test(path));
+  const [placeholderEl, setPlaceholderEl] = useState<HTMLSpanElement | null>(null);
   useEffect(() => setRetry(0), [path]);
-  const url = useImageUrl(path, retry);
+  useEffect(() => {
+    if (nearViewport) return;
+    // Defer uncached off-screen getDownloadURL calls so below-the-fold galleries don't steal slow-4G
+    // bandwidth from the LCP hero image; resolve immediately on scroll or once the hero has settled.
+    const fallback = setTimeout(() => setNearViewport(true), 1200);
+    if (!placeholderEl || typeof IntersectionObserver === 'undefined') return () => clearTimeout(fallback);
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearViewport(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '200px' },
+    );
+    io.observe(placeholderEl);
+    return () => {
+      clearTimeout(fallback);
+      io.disconnect();
+    };
+  }, [nearViewport, placeholderEl]);
+  const url = useImageUrl(path, retry, nearViewport);
   useEffect(() => {
     if (!lcpKey || !url) return;
     try {
@@ -88,7 +113,7 @@ export function StorageImage({
       /* ignore storage errors */
     }
   }, [lcpKey, url]);
-  if (!url) return <span className={`img-placeholder ${rest.className ?? ''}`} aria-hidden="true" />;
+  if (!url) return <span ref={setPlaceholderEl} className={`img-placeholder ${rest.className ?? ''}`} aria-hidden="true" />;
   return (
     <img
       src={url}
