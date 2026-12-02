@@ -295,9 +295,146 @@ test.describe('device simulator flows (Android / iOS install & cooking wake lock
       await expect(page.locator('.voice-clips .voice-clip')).toHaveCount(1);
       await expect(page.locator('.voice-clips audio')).toHaveCount(1);
 
+      // Start over from idle with saved clips asks for inline confirmation first; "Keep" preserves clips
+      await page.locator('.voice-idle .voice-restart-btn').click();
+      await expect(page.locator('.voice-confirm')).toBeVisible();
+      await page.locator('.voice-confirm-actions button').nth(1).click();
+      await expect(page.locator('.voice-confirm')).toHaveCount(0);
+      await expect(page.locator('.voice-clips .voice-clip')).toHaveCount(1);
+
+      // If mic fails when confirming Start over, previously saved clips stay intact
+      await page.evaluate(() => {
+        const md = navigator.mediaDevices as { getUserMedia: () => Promise<unknown>; __orig?: () => Promise<unknown> };
+        md.__orig = md.getUserMedia;
+        md.getUserMedia = async () => {
+          throw new Error('Permission denied');
+        };
+      });
+      await page.locator('.voice-idle .voice-restart-btn').click();
+      await page.locator('.voice-confirm-actions button.danger').click();
+      await expect(page.locator('.voice-panel .form-error')).toBeVisible();
+      await expect(page.locator('.voice-clips .voice-clip')).toHaveCount(1);
+
+      // Restore mic; confirming Start over now deletes saved clips and starts fresh recording
+      await page.evaluate(() => {
+        const md = navigator.mediaDevices as { getUserMedia: () => Promise<unknown>; __orig?: () => Promise<unknown> };
+        if (md.__orig) md.getUserMedia = md.__orig;
+      });
+      await page.locator('.voice-idle .voice-restart-btn').click();
+      await page.locator('.voice-confirm-actions button.danger').click();
+      await expect(page.locator('.voice-live.is-recording')).toBeVisible();
+      await expect(page.locator('.voice-clips')).toHaveCount(0);
+
+      // Start over within the first 10s with 0 saved clips restarts immediately (no extra confirmation)
+      await page.locator('.voice-live .voice-restart-btn').click();
+      await expect(page.locator('.voice-live.is-recording')).toBeVisible();
+      await expect(page.locator('.voice-timer')).toHaveText('00:00');
+      await expect(page.locator('.voice-clips')).toHaveCount(0);
+
+      // Finish the fresh take and submit
+      await page.locator('.voice-controls button').nth(1).click();
+      await expect(page.locator('.voice-clips .voice-clip')).toHaveCount(1);
+
       // Submit creates a voice draft in Firestore/Storage emulator and navigates to /drafts/:id
       await page.locator('.voice-panel button[type="submit"]').click();
       await expect(page).toHaveURL(/\/drafts\/.+$/);
+    } finally {
+      await close();
+    }
+  });
+
+  test('Voice dictation: Start over ignores stale SpeechRecognition onresult/onend and meets >=44px tap target', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, {
+      userAgent: ANDROID_UA,
+      initScript: () => {
+        const instances: Array<{
+          started: boolean;
+          aborted: boolean;
+          onresult: ((e: unknown) => void) | null;
+          onerror: ((e: unknown) => void) | null;
+          onend: (() => void) | null;
+          capturedResult?: ((e: unknown) => void) | null;
+          capturedEnd?: (() => void) | null;
+        }> = [];
+        class FakeSpeechRecognition {
+          lang = '';
+          continuous = false;
+          interimResults = false;
+          started = false;
+          aborted = false;
+          onresult: ((e: unknown) => void) | null = null;
+          onerror: ((e: unknown) => void) | null = null;
+          onend: (() => void) | null = null;
+          capturedResult: ((e: unknown) => void) | null = null;
+          capturedEnd: (() => void) | null = null;
+          constructor() {
+            instances.push(this);
+          }
+          start() {
+            this.started = true;
+            this.capturedResult = this.onresult;
+            this.capturedEnd = this.onend;
+          }
+          stop() {
+            this.aborted = true;
+          }
+          abort() {
+            this.aborted = true;
+          }
+        }
+        (window as unknown as { SpeechRecognition: unknown; __srInstances: unknown }).SpeechRecognition = FakeSpeechRecognition;
+        (window as unknown as { __srInstances: unknown }).__srInstances = instances;
+      },
+    });
+    try {
+      await page.evaluate(() => {
+        history.pushState(null, '', '/import?tab=voice');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await page.locator('.voice-mode-link').click();
+      await page.locator('.voice-main-btn').click();
+
+      // Emit an initial sentence (>= 20 chars) from recognizer #0
+      await page.evaluate(() => {
+        const list = (window as unknown as { __srInstances: Array<{ onresult: ((e: unknown) => void) | null }> }).__srInstances;
+        list[0].onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'Take two cups of flour and mix well' } }] });
+      });
+      await expect(page.locator('.voice-panel textarea')).toHaveValue('Take two cups of flour and mix well');
+
+      // Tap target height of dictation Start over button must be >= 44 px
+      const btnBox = await page.locator('.voice-restart-btn').boundingBox();
+      expect(btnBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+      // Clicking Start over with >=20 chars shows confirmation; confirming restarts with recognizer #1
+      await page.locator('.voice-restart-btn').click();
+      await expect(page.locator('.voice-confirm')).toBeVisible();
+      await page.locator('.voice-confirm-actions button.danger').click();
+      await expect(page.locator('.voice-panel textarea')).toHaveValue('');
+
+      // Simulate old recognizer #0 firing stale late onresult AND onend (even via captured handlers)
+      await page.evaluate(() => {
+        const list = (window as unknown as {
+          __srInstances: Array<{
+            onresult: ((e: unknown) => void) | null;
+            onend: (() => void) | null;
+            capturedResult: ((e: unknown) => void) | null;
+            capturedEnd: (() => void) | null;
+          }>;
+        }).__srInstances;
+        list[0].capturedResult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'STALE OLD SENTENCE' } }] });
+        list[0].capturedEnd?.();
+      });
+      // Wait past the 180ms auto-restart window to verify no duplicate 3rd recognizer spawns
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => (window as unknown as { __srInstances: unknown[] }).__srInstances.length)).toBe(2);
+      await expect(page.locator('.voice-panel textarea')).toHaveValue('');
+
+      // New recognizer #1 still receives fresh speech cleanly
+      await page.evaluate(() => {
+        const list = (window as unknown as { __srInstances: Array<{ onresult: ((e: unknown) => void) | null }> }).__srInstances;
+        list[1].onresult?.({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'Fresh recipe start' } }] });
+      });
+      await expect(page.locator('.voice-panel textarea')).toHaveValue('Fresh recipe start');
     } finally {
       await close();
     }
