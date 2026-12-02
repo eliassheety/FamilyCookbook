@@ -6,6 +6,7 @@ export const REGION = 'europe-west3';
 setGlobalOptions({ region: REGION, maxInstances: 10 });
 
 export const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
+export const GEMINI_API_KEY = defineSecret('GEMINI_API_KEY');
 export const GMAIL_USER = defineSecret('GMAIL_USER');
 export const GMAIL_APP_PASSWORD = defineSecret('GMAIL_APP_PASSWORD');
 export const MAIL_SECRETS = [GMAIL_USER, GMAIL_APP_PASSWORD];
@@ -22,6 +23,7 @@ export const APP_URL = defineString('APP_URL', {
 // Read by src/ai via process.env (declared here so deploy knows them).
 export const AI_MODEL = defineString('AI_MODEL', { default: 'claude-sonnet-5-5' });
 export const AI_MODEL_FAST = defineString('AI_MODEL_FAST', { default: 'claude-haiku-5-5' });
+export const GEMINI_MODEL = defineString('GEMINI_MODEL', { default: 'gemini-3.8-flash' });
 
 export function appUrl(): string {
   let v = '';

@@ -207,4 +207,99 @@ test.describe('device simulator flows (Android / iOS install & cooking wake lock
       await close();
     }
   });
+
+  test('Settings: Normal / Large text size toggle enlarges typography and persists across reload', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, { userAgent: ANDROID_UA });
+    try {
+      await page.evaluate(() => {
+        history.pushState(null, '', '/settings');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const btns = page.locator('.text-size-switch button');
+      await expect(btns.nth(0)).toHaveAttribute('aria-checked', 'true');
+      const normalPx = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+
+      await btns.nth(1).click();
+      await expect(btns.nth(1)).toHaveAttribute('aria-checked', 'true');
+      await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
+      const largePx = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
+      expect(largePx).toBeGreaterThan(normalPx + 2);
+
+      // Persists immediately on reload via index.html pre-paint script
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-text-size', 'large');
+      await expect(page.locator('.text-size-switch button').nth(1)).toHaveAttribute('aria-checked', 'true');
+    } finally {
+      await close();
+    }
+  });
+
+  test('Voice import: pause/resume recording, add WhatsApp voice note, and submit voice draft', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, {
+      userAgent: ANDROID_UA,
+      initScript: () => {
+        // Minimal MediaRecorder + getUserMedia stub so we exercise the full Pause / Resume / Done flow in headless Chromium.
+        const fakeStream = { getTracks: () => [{ stop: () => undefined }] };
+        Object.defineProperty(navigator, 'mediaDevices', {
+          configurable: true,
+          value: { getUserMedia: async () => fakeStream },
+        });
+        class FakeMediaRecorder {
+          state: 'inactive' | 'recording' | 'paused' = 'inactive';
+          mimeType = 'audio/webm';
+          ondataavailable: ((e: { data: Blob }) => void) | null = null;
+          onstop: (() => void) | null = null;
+          onerror: (() => void) | null = null;
+          static isTypeSupported(t: string) {
+            return t.startsWith('audio/webm');
+          }
+          start() {
+            this.state = 'recording';
+          }
+          pause() {
+            this.state = 'paused';
+          }
+          resume() {
+            this.state = 'recording';
+          }
+          stop() {
+            this.state = 'inactive';
+            this.ondataavailable?.({ data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/webm' }) });
+            this.onstop?.();
+          }
+        }
+        (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeMediaRecorder;
+      },
+    });
+    try {
+      await page.evaluate(() => {
+        history.pushState(null, '', '/import?tab=voice');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await expect(page.locator('.voice-panel')).toBeVisible();
+
+      // Switch speaking language to Arabic
+      await page.locator('.voice-panel .lang-switch button[lang="ar"]').click();
+      await expect(page.locator('.voice-panel .lang-switch button[lang="ar"]')).toHaveAttribute('aria-checked', 'true');
+
+      // Tap Start → Pause → Continue → Done
+      await page.locator('.voice-main-btn').click();
+      await expect(page.locator('.voice-live.is-recording')).toBeVisible();
+      await page.locator('.voice-controls button').nth(0).click();
+      await expect(page.locator('.voice-live.is-paused')).toBeVisible();
+      await page.locator('.voice-controls button').nth(0).click();
+      await expect(page.locator('.voice-live.is-recording')).toBeVisible();
+      await page.locator('.voice-controls button').nth(1).click();
+
+      // Saved clip appears with playback control
+      await expect(page.locator('.voice-clips .voice-clip')).toHaveCount(1);
+      await expect(page.locator('.voice-clips audio')).toHaveCount(1);
+
+      // Submit creates a voice draft in Firestore/Storage emulator and navigates to /drafts/:id
+      await page.locator('.voice-panel button[type="submit"]').click();
+      await expect(page).toHaveURL(/\/drafts\/.+$/);
+    } finally {
+      await close();
+    }
+  });
 });

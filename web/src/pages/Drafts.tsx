@@ -35,12 +35,13 @@ export default function Drafts() {
       ) : (
         <ul className="draft-list">
           {drafts.map((d) => {
-            const title = d.result?.text?.original?.title || d.input.url || d.input.text?.slice(0, 60) || t('drafts.untitled');
+            const title = d.result?.text?.original?.title || d.input.name || d.input.url || d.input.text?.slice(0, 60) || t('drafts.untitled');
             const date = tsToDate(d.createdAt);
+            const icon = d.via === 'voice' || d.input.audioPaths?.length ? 'mic' : d.input.url ? 'link' : 'pen';
             return (
               <li key={d.id} className={`draft-item status-${d.status}`}>
                 <Link to={`/drafts/${d.id}`} className="draft-link">
-                  <span className="draft-thumb">{d.input.imagePaths?.[0] ? <StorageImage path={d.input.imagePaths[0]} alt="" /> : <Icon name={d.input.url ? 'link' : 'pen'} />}</span>
+                  <span className="draft-thumb">{d.input.imagePaths?.[0] ? <StorageImage path={d.input.imagePaths[0]} alt="" /> : <Icon name={icon} />}</span>
                   <span className="draft-text">
                     <strong dir="auto">{title}</strong>
                     <small>

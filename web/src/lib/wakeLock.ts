@@ -44,6 +44,19 @@ export function useWakeLock() {
     }
   }, [acquire, release]);
 
+  const setEnabled = useCallback(
+    async (on: boolean) => {
+      if (on) {
+        wantedRef.current = true;
+        const ok = await acquire();
+        if (!ok) wantedRef.current = false;
+      } else {
+        await release();
+      }
+    },
+    [acquire, release],
+  );
+
   // Browsers automatically release wake locks when backgrounded; re-acquire on return if user kept it on.
   useEffect(() => {
     if (!supported) return;
@@ -57,5 +70,5 @@ export function useWakeLock() {
     };
   }, [supported, acquire, release]);
 
-  return { supported, active, toggle };
+  return { supported, active, toggle, setEnabled };
 }

@@ -1,24 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import type { Lang } from '@shared/types';
 import { useMemberSession } from '../data/session';
 import { createDraft } from '../data/api';
 import { clearSharedPayload, peekSharedPayload, sharedInput, splitUrlAndText, type SharedPayload } from '../lib/shareInbox';
 import { uploadErrorMessage } from '../lib/image';
 import { PageHeader } from '../components/Layout';
 import { PhotoPicker } from '../components/PhotoPicker';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { Spinner } from '../components/States';
 import { MAX_IMPORT_PHOTOS } from '../config';
 
-type Tab = 'link' | 'photos' | 'manual';
+const VoiceImport = lazy(() => import('../components/VoiceImport'));
+
+type Tab = 'link' | 'photos' | 'voice' | 'manual';
 
 export default function ImportPage() {
   const { t } = useTranslation();
   const { user } = useMemberSession();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<Tab>('link');
+  const [tab, setTab] = useState<Tab>(() => {
+    const q = params.get('tab');
+    return q === 'photos' || q === 'voice' || q === 'manual' ? q : 'link';
+  });
   const [raw, setRaw] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [sourceName, setSourceName] = useState('');
@@ -31,8 +37,14 @@ export default function ImportPage() {
   /** A share from another app whose upload failed: kept in IndexedDB until it worked (retry / discard). */
   const [pendingShare, setPendingShare] = useState<SharedPayload | null>(null);
 
-  async function submit(via: 'paste' | 'photo' | 'share-target', input: { url?: string; text?: string }, photos: Blob[], onCreated?: () => Promise<void>): Promise<boolean> {
-    if (!input.url && !input.text && !photos.length) {
+  async function submit(
+    via: 'paste' | 'photo' | 'voice' | 'share-target',
+    input: { url?: string; text?: string; spoken?: boolean; spokenLang?: Lang },
+    photos: Blob[],
+    onCreated?: () => Promise<void>,
+    audioFiles?: Blob[],
+  ): Promise<boolean> {
+    if (!input.url && !input.text && !photos.length && !audioFiles?.length) {
       setErr(t('import.needInput'));
       return false;
     }
@@ -49,8 +61,9 @@ export default function ImportPage() {
           note: via === 'photo' ? note.trim() || undefined : undefined,
         },
         files: photos,
+        audioFiles,
         visibility: justMe ? 'private' : undefined,
-        onProgress: (n, total) => setBusy(t('import.uploading', { n, total })),
+        onProgress: (n, total) => setBusy(t(via === 'voice' ? 'voice.uploading' : 'import.uploading', { n, total })),
       });
       await onCreated?.().catch(() => undefined);
       nav(`/drafts/${id}`, { replace: true });
@@ -115,9 +128,10 @@ export default function ImportPage() {
       </div>
     );
 
-  const tabs: [Tab, string, 'link' | 'camera' | 'pen'][] = [
+  const tabs: [Tab, string, IconName][] = [
     ['link', t('import.tabLink'), 'link'],
     ['photos', t('import.tabPhotos'), 'camera'],
+    ['voice', t('import.tabVoice'), 'mic'],
     ['manual', t('import.tabManual'), 'pen'],
   ];
 
@@ -226,6 +240,20 @@ export default function ImportPage() {
             {t('import.start')}
           </button>
         </form>
+      )}
+
+      {tab === 'voice' && (
+        <Suspense fallback={<Spinner />}>
+          <VoiceImport
+            nameField={nameField}
+            sourceField={sourceField}
+            justMeField={justMeField}
+            err={err}
+            onSubmit={async ({ audioFiles, text, spokenLang }) =>
+              submit('voice', { ...(text ? { text } : {}), spoken: true, spokenLang }, [], undefined, audioFiles)
+            }
+          />
+        </Suspense>
       )}
 
       {tab === 'manual' && (

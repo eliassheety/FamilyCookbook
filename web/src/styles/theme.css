@@ -1081,3 +1081,216 @@ textarea:focus {
 .private-cookbook-callout p {
   margin: 0 0 10px;
 }
+
+/* ───────────── Large Text Mode (elderly-friendly reading) ───────────── */
+
+html[data-text-size='large'] {
+  font-size: 120%;
+}
+html[data-text-size='large'] body {
+  font-size: 1.03125rem;
+}
+html[data-text-size='large'] .nav-item {
+  font-size: 0.67rem;
+}
+
+.lang-switch.big.text-size-switch {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.text-size-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.text-size-sample {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1;
+}
+.text-size-sample.is-normal {
+  font-size: 0.95rem;
+}
+.text-size-sample.is-large {
+  font-size: 1.35rem;
+}
+
+/* ───────────── Import 4-way grid & Voice Recipe Dictation ───────────── */
+
+.choice-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 560px) {
+  .choice-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.voice-intro {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+}
+.voice-lead {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+.voice-intro .hint {
+  margin: 0;
+  color: var(--ink);
+}
+
+.voice-main-btn {
+  width: 100%;
+  min-height: 60px;
+  font-size: 1.08rem;
+  gap: 10px;
+}
+.voice-main-btn.is-listening {
+  border-color: var(--secondary);
+  background: var(--secondary-soft);
+  color: var(--secondary-deep);
+}
+.voice-upload-row {
+  display: flex;
+  justify-content: center;
+}
+.voice-file-btn {
+  width: 100%;
+}
+.voice-upload-icon {
+  transform: rotate(180deg);
+}
+
+.voice-live {
+  padding: 16px;
+  border-radius: var(--r-md);
+  border: 2px solid var(--secondary);
+  background: var(--secondary-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.voice-live.is-paused {
+  border-color: var(--highlight);
+  background: var(--highlight-soft);
+}
+.voice-live-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.voice-timer {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.voice-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  flex: none;
+  animation: voice-pulse 1.2s ease-in-out infinite;
+}
+.voice-live.is-paused .voice-dot {
+  background: var(--highlight);
+  animation: none;
+}
+@keyframes voice-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.voice-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.voice-controls > :only-child {
+  grid-column: 1 / -1;
+}
+.voice-controls .btn {
+  width: 100%;
+  min-height: 54px;
+}
+
+.voice-clips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.voice-clip {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.voice-clip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.voice-clip-title {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.voice-clip-title strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.voice-clip-dur {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+.voice-audio {
+  width: 100%;
+  max-width: 100%;
+  height: 44px;
+}
+
+.voice-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 600;
+  color: var(--secondary-deep);
+}
+.voice-interim {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  font-style: italic;
+}
+.voice-mode-link {
+  padding-inline: 0;
+  min-height: var(--tap-min);
+}
+.voice-privacy-note {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+/* Mixed Arabic + German voice transcripts under "Show source": resolve each line's bidi direction independently. */
+.source-text p {
+  unicode-bidi: plaintext;
+}
+

@@ -68,11 +68,77 @@ export const SCENARIOS: Scenario[] = [
       await p.locator('.toggle-row input').check();
     },
   },
-  { name: 'import-manual', role: 'admin', path: () => '/import', ready: '.choice-grid', act: clickTab(2) },
+  {
+    name: 'import-voice',
+    role: 'member',
+    path: () => '/import',
+    ready: '.choice-grid',
+    act: async (p) => {
+      await clickTab(2)(p);
+      await p.locator('.voice-panel').waitFor();
+    },
+  },
+  {
+    name: 'import-voice-recording',
+    role: 'member',
+    path: () => '/import?tab=voice',
+    ready: '.voice-panel',
+    act: async (p) => {
+      // Stub MediaRecorder in-page to verify Start → Done (saved clip) + active Pause/Done controls on 360px ar/de/en.
+      await p.evaluate(() => {
+        const fakeStream = { getTracks: () => [{ stop: () => undefined }] };
+        Object.defineProperty(navigator, 'mediaDevices', {
+          configurable: true,
+          value: { getUserMedia: async () => fakeStream },
+        });
+        class FakeRec {
+          state: 'inactive' | 'recording' | 'paused' = 'inactive';
+          mimeType = 'audio/webm';
+          ondataavailable: ((e: { data: Blob }) => void) | null = null;
+          onstop: (() => void) | null = null;
+          static isTypeSupported(t: string) {
+            return t.startsWith('audio/webm');
+          }
+          start() {
+            this.state = 'recording';
+          }
+          pause() {
+            this.state = 'paused';
+          }
+          resume() {
+            this.state = 'recording';
+          }
+          stop() {
+            this.state = 'inactive';
+            this.ondataavailable?.({ data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/webm' }) });
+            this.onstop?.();
+          }
+        }
+        (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRec;
+      });
+      await p.locator('.voice-main-btn').click();
+      await p.locator('.voice-controls button').nth(1).click(); // Done → saves Part 1
+      await p.locator('.voice-clips .voice-clip').waitFor();
+      await p.locator('.voice-main-btn').click(); // Record Part 2
+      await p.locator('.voice-controls button').nth(0).click(); // Pause → shows Continue + Done + Part 1 clip together
+      await p.locator('.voice-live.is-paused').waitFor();
+    },
+  },
+  { name: 'import-manual', role: 'admin', path: () => '/import', ready: '.choice-grid', act: clickTab(3) },
   { name: 'new-recipe', role: 'member', path: () => '/new', ready: '.ing-unit' },
 
   { name: 'drafts', role: 'admin', path: () => '/drafts', ready: 'main li' },
   { name: 'draft-edit', role: 'admin', path: (uid) => `/drafts/ready-${uid}`, ready: '.ing-unit' },
+  {
+    name: 'draft-voice-source',
+    role: 'member',
+    path: (uid) => `/drafts/voice-${uid}`,
+    ready: '.source-toggle',
+    act: async (p) => {
+      await p.locator('.source-toggle').click();
+      await p.locator('.source-text p').waitFor();
+    },
+  },
   { name: 'draft-processing', role: 'member', path: (uid) => `/drafts/processing-${uid}`, ready: 'main .page, main .state' },
   // Two recipes on one photo: the picker list, then the editor of the second one.
   { name: 'draft-multi', role: 'member', path: (uid) => `/drafts/multi-${uid}`, ready: '.multi-list .multi-item' },
@@ -88,6 +154,18 @@ export const SCENARIOS: Scenario[] = [
   },
 
   { name: 'recipe', role: 'admin', path: () => '/r/topfenpalatschinken', ready: '.step-list' },
+  {
+    name: 'recipe-large-text',
+    role: 'member',
+    path: () => '/r/warak-enab',
+    ready: '.step-list',
+    act: async (p) => {
+      await p.evaluate(() => {
+        localStorage.setItem('fkb.textSize', 'large');
+        document.documentElement.dataset.textSize = 'large';
+      });
+    },
+  },
   { name: 'recipe-member', role: 'member', path: () => '/r/warak-enab', ready: '.step-list' },
   { name: 'recipe-edit', role: 'admin', path: () => '/r/topfenpalatschinken/edit', ready: '.ing-unit' },
   { name: 'recipe-suggest', role: 'member', path: () => '/r/kipferl/edit', ready: '.ing-unit' },
@@ -133,6 +211,15 @@ export const SCENARIOS: Scenario[] = [
   { name: 'collection-view', role: 'admin', path: (uid) => `/c/xmas-${uid}`, ready: 'main a[href^="/r/"]' },
   { name: 'collection-private', role: 'member', path: () => '/c/private', ready: 'main a[href^="/r/"]' },
   { name: 'settings', role: 'member', path: () => '/settings', ready: 'main .page' },
+  {
+    name: 'settings-large-text',
+    role: 'member',
+    path: () => '/settings',
+    ready: '.text-size-switch',
+    act: async (p) => {
+      await p.locator('.text-size-switch button').nth(1).click();
+    },
+  },
 
   // The overview must show the open counts (seeded requests, suggestions, proposed labels).
   { name: 'admin', role: 'admin', path: () => '/admin', ready: '.section-card.has-todo .pill' },

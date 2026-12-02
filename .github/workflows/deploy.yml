@@ -40,7 +40,7 @@ jobs:
   mobile-checks:
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -91,6 +91,7 @@ jobs:
             printf 'APP_URL=%s\n' "${{ vars.APP_URL || 'https://familycookbook-28a20.web.app' }}"
             printf 'AI_MODEL=%s\n' "${{ vars.AI_MODEL || 'claude-sonnet-5-5' }}"
             printf 'AI_MODEL_FAST=%s\n' "${{ vars.AI_MODEL_FAST || 'claude-haiku-5-5' }}"
+            printf 'GEMINI_MODEL=%s\n' "${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}"
           } > functions/.env
       - name: Enable required Google APIs
         run: |
@@ -103,10 +104,11 @@ jobs:
       - name: Sync function secrets
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
         run: |
-          for NAME in ANTHROPIC_API_KEY GMAIL_USER GMAIL_APP_PASSWORD; do
+          for NAME in ANTHROPIC_API_KEY GEMINI_API_KEY GMAIL_USER GMAIL_APP_PASSWORD; do
             VALUE="${!NAME}"
             if ! gcloud secrets describe "$NAME" --project "$PROJECT_ID" >/dev/null 2>&1; then
               gcloud secrets create "$NAME" --project "$PROJECT_ID" --replication-policy=automatic >/dev/null

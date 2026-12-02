@@ -17,20 +17,25 @@ async function uploadJpeg(path: string, blob: Blob) {
   return path;
 }
 
-/** Import flow step 1 (docs/ARCHITECTURE.md): upload photos, then create the draft. Returns the draft id. */
+/** Import flow step 1 (docs/ARCHITECTURE.md): upload photos or audio clips, then create the draft. Returns the draft id. */
 export async function createDraft(opts: {
   uid: string;
   via: Draft['via'];
-  input: Omit<ImportInput, 'imagePaths'>;
+  input: Omit<ImportInput, 'imagePaths' | 'audioPaths'>;
   files: Blob[];
+  audioFiles?: Blob[];
   /** "Erst mal nur für mich": the edit screen starts with visibility private. */
   visibility?: Visibility;
   onProgress?: (n: number, total: number) => void;
 }): Promise<string> {
   const draftRef = doc(collection(db, 'drafts'));
   const imagePaths: string[] = [];
+  const audioPaths: string[] = [];
+  const totalUploads = opts.files.length + (opts.audioFiles?.length ?? 0);
+  let done = 0;
+
   for (let i = 0; i < opts.files.length; i++) {
-    opts.onProgress?.(i + 1, opts.files.length);
+    opts.onProgress?.(++done, totalUploads);
     const file = opts.files[i];
     const jpeg = await compressImage(file, IMPORT_MAX_EDGE, IMPORT_JPEG_QUALITY);
     if (jpeg) imagePaths.push(await uploadJpeg(`uploads/${opts.uid}/${draftRef.id}/${i}.jpg`, jpeg));
@@ -43,7 +48,30 @@ export async function createDraft(opts: {
       imagePaths.push(path);
     }
   }
-  const input: ImportInput = { ...opts.input, imagePaths: imagePaths.length ? imagePaths : undefined };
+
+  if (opts.audioFiles?.length) {
+    const { normalizeUploadAudioType, MAX_VOICE_BYTES } = await import('../lib/voice');
+    for (let i = 0; i < opts.audioFiles.length; i++) {
+      opts.onProgress?.(++done, totalUploads);
+      const blob = opts.audioFiles[i];
+      if (blob.size > MAX_VOICE_BYTES) throw new Error('Audio clip is over 20 MB.');
+      const info = normalizeUploadAudioType(blob);
+      if (!info) throw new Error('Unsupported audio format.');
+      const path = `uploads/${opts.uid}/${draftRef.id}/audio-${i}.${info.ext}`;
+      await uploadBytes(ref(storage, path), blob, { contentType: info.contentType });
+      audioPaths.push(path);
+    }
+  }
+
+  const input: ImportInput = {
+    ...opts.input,
+    ...(imagePaths.length ? { imagePaths } : {}),
+    ...(audioPaths.length ? { audioPaths } : {}),
+  };
+  // Strip undefined properties cleanly for Firestore setDoc.
+  for (const k of Object.keys(input) as (keyof ImportInput)[]) {
+    if (input[k] === undefined) delete input[k];
+  }
   await setDoc(draftRef, {
     ownerUid: opts.uid,
     status: 'processing',

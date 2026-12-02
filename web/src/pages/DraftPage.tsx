@@ -32,7 +32,8 @@ export function draftRecipeId(draftId: string, index: number): string {
 
 export function draftToEditable(d: DraftDoc, uiLang: Lang, index = 0): EditableRecipe {
   const r = draftRecipes(d)[index] ?? d.result;
-  const fallbackType = d.input.url ? 'url' : d.input.imagePaths?.length ? 'photo' : d.input.text ? 'text' : 'manual';
+  const isVoice = d.via === 'voice' || !!d.input.audioPaths?.length || !!d.input.spoken;
+  const fallbackType = d.input.url ? 'url' : d.input.imagePaths?.length ? 'photo' : isVoice ? 'manual' : d.input.text ? 'text' : 'manual';
   const src = d.result?.source;
   const source = { ...(src ?? { type: fallbackType }), url: src?.url ?? d.input.url };
   if (d.input.sourceName && !source.name) source.name = d.input.sourceName;
@@ -276,7 +277,7 @@ export default function DraftPage() {
           ) : undefined
         }
         sourcePhotos={draft.input.imagePaths ?? []}
-        sourceText={[draft.input.url, draft.input.text].filter(Boolean).join('\n\n') || undefined}
+        sourceText={[draft.input.url, draft.input.text, draft.result?.transcript].filter(Boolean).join('\n\n') || undefined}
         warnings={multi ? [] : warnings}
         duplicates={draft.possibleDuplicates ?? []}
         onSave={async (data, _message, visibility) => {

@@ -211,6 +211,32 @@ describe('drafts', () => {
     await assertFails(updateDoc(doc(as('bob'), 'drafts/d1'), { status: 'discarded', updatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(as('alice'), 'drafts/d1'), { status: 'saved', updatedAt: serverTimestamp() }));
   });
+  it('voice drafts: own audioPaths (max 5), spoken flag and spokenLang validated', async () => {
+    const base = { ownerUid: 'bob', status: 'processing', via: 'voice', createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+    await assertSucceeds(
+      setDoc(doc(as('bob'), 'drafts/dv1'), {
+        ...base,
+        input: { audioPaths: ['uploads/bob/dv1/0.webm', 'uploads/bob/dv1/1.mp4'], spoken: true, spokenLang: 'ar' },
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(as('bob'), 'drafts/dv2'), {
+        ...base,
+        input: { text: 'حطي كبايتين طحين', spoken: true, spokenLang: 'ar' },
+      }),
+    );
+    // Reject foreign user's audio path, path traversal, >5 clips, or invalid spokenLang/spoken types
+    await assertFails(setDoc(doc(as('bob'), 'drafts/dv3'), { ...base, input: { audioPaths: ['uploads/alice/d1/0.webm'] } }));
+    await assertFails(setDoc(doc(as('bob'), 'drafts/dv4'), { ...base, input: { audioPaths: ['uploads/bob/../alice/0.webm'] } }));
+    await assertFails(
+      setDoc(doc(as('bob'), 'drafts/dv5'), {
+        ...base,
+        input: { audioPaths: ['0', '1', '2', '3', '4', '5'].map((n) => `uploads/bob/dv5/${n}.webm`) },
+      }),
+    );
+    await assertFails(setDoc(doc(as('bob'), 'drafts/dv6'), { ...base, input: { text: 'hi', spokenLang: 'fr' } }));
+    await assertFails(setDoc(doc(as('bob'), 'drafts/dv7'), { ...base, input: { text: 'hi', spoken: 'yes' } }));
+  });
 });
 
 describe('access requests', () => {
