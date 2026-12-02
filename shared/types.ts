@@ -361,8 +361,8 @@ export interface Callables {
   reprocessDraft: { req: { draftId: string }; res: { ok: boolean } };
   /** Member. Translate free text on demand (used by edit screen when a user edits the original). */
   translateRecipe: { req: { text: RecipeText; from: SourceLang }; res: { de: RecipeText; en: RecipeText; ar?: RecipeText } };
-  /** Member. Estimate nutrition from the ingredients (AI, counts against the daily AI quota). Prefer the de/en text (metric amounts). */
-  estimateNutrition: { req: { text: RecipeText; servings: number | null; lang?: Lang }; res: NutritionEstimate };
+  /** Member. Estimate nutrition from the ingredients (AI, counts against the daily AI quota). Prefer the de/en text (metric amounts). When recipeId is set and the recipe has no nutrition yet, the estimate is also saved on the recipe for the family. */
+  estimateNutrition: { req: { text: RecipeText; servings: number | null; lang?: Lang; recipeId?: string }; res: NutritionEstimate };
 }
 
 /** HTTPS endpoint for the iPhone Shortcut: POST /api/import

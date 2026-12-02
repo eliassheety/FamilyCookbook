@@ -35,7 +35,7 @@ export function NutrientCell({ k, v, locale, lang }: { k: NutrientKey; v: number
   );
 }
 
-export function NutritionView({ nutrition, servings }: { nutrition: Nutrition; servings: number | null }) {
+export function NutritionView({ nutrition, servings, defaultOpen }: { nutrition: Nutrition; servings: number | null; defaultOpen?: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
   const locale = intlLocale(lang);
@@ -50,7 +50,7 @@ export function NutritionView({ nutrition, servings }: { nutrition: Nutrition; s
     .filter(Boolean)
     .join(' · ');
   return (
-    <details className="nutrition-view">
+    <details className="nutrition-view" open={defaultOpen || undefined}>
       <summary>
         <span className="summary-text">
           <strong>{t('nutrition.title')}</strong>

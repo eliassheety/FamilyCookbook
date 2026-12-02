@@ -68,7 +68,7 @@ const en = {
   edit: {
     newTitle: 'Check the recipe', editTitle: 'Edit recipe', title: 'Title', description: 'Short description', servings: 'Servings',
     prep: 'Prep (min)', cook: 'Cook (min)', total: 'Total (min)', ingredients: 'Ingredients', steps: 'Steps', notes: 'Notes & tips',
-    amount: 'Amount', unit: 'Unit', name: 'Ingredient', note: 'Note', group: 'Group', asWritten: 'Written as “{{text}}”',
+    amount: 'Amount', unit: 'Unit', unitNone: '– No unit', unitCustom: 'Other…', name: 'Ingredient', note: 'Note', group: 'Group', asWritten: 'Written as “{{text}}”',
     addIngredient: 'Add ingredient', addStep: 'Add step', step: 'Step {{n}}', removeRow: 'Remove',
     source: 'Source', sourceType: 'Type', sourceName: 'Name', sourceUrl: 'Link', sourceAuthor: 'Original author',
     sourceTypes: { url: 'Website / social', photo: 'Photo / book / notebook', text: 'Text', manual: 'Family recipe' },
@@ -179,7 +179,7 @@ const en = {
     bannerIos: 'Add to your iPhone/iPad home screen for quick offline access.',
     bannerDesktop: 'Install as a standalone app for quick access.',
     installedBadge: 'Installed on this device',
-    androidShareReady: 'You can share recipe links, text, or photos straight from Chrome, WhatsApp, or your gallery via Share → Family Cookbook.',
+    androidShareReady: 'You can share recipe links, text, photos, or voice messages straight from Chrome, WhatsApp, or your gallery via Share → Family Cookbook.',
     iosShareTip: 'Tip: set up the iPhone share button below so you can send recipes straight from Safari or Instagram.',
     iosShortcutLink: 'Set up iPhone share button',
     otherIphone: 'Helping someone on an iPhone? Set up the iPhone share button',

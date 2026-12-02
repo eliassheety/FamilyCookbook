@@ -75,7 +75,7 @@ export default defineLocale({
   edit: {
     newTitle: 'راجع الوصفة', editTitle: 'تعديل الوصفة', title: 'العنوان', description: 'وصف قصير', servings: 'عدد الحصص',
     prep: 'التحضير (دقيقة)', cook: 'الطبخ (دقيقة)', total: 'المجموع (دقيقة)', ingredients: 'المكوّنات', steps: 'الخطوات', notes: 'ملاحظات ونصايح',
-    amount: 'الكمية', unit: 'الوحدة', name: 'المكوّن', note: 'ملاحظة', group: 'مجموعة', asWritten: 'بالأصل «{{text}}»',
+    amount: 'الكمية', unit: 'الوحدة', unitNone: '– بدون وحدة', unitCustom: 'وحدة تانية…', name: 'المكوّن', note: 'ملاحظة', group: 'مجموعة', asWritten: 'بالأصل «{{text}}»',
     addIngredient: 'زيد مكوّن', addStep: 'زيد خطوة', step: 'الخطوة {{n}}', removeRow: 'إزالة',
     source: 'المصدر', sourceType: 'النوع', sourceName: 'الاسم', sourceUrl: 'الرابط', sourceAuthor: 'صاحب الوصفة الأصلي',
     sourceTypes: { url: 'موقع / سوشال ميديا', photo: 'صورة / كتاب / دفتر', text: 'نص', manual: 'وصفة عيلة' },
@@ -192,7 +192,7 @@ export default defineLocale({
     bannerIos: 'حطّه عالشاشة الرئيسية بالآيفون أو الآيباد ليفتح بسرعة حتى بدون إنترنت.',
     bannerDesktop: 'ثبّته كتطبيق مستقل لفتح أسرع.',
     installedBadge: 'مثبّت على هالجهاز',
-    androidShareReady: 'فيك تشارك روابط أو نصوص أو صور وصفات دغري من Chrome أو واتساب أو الصور عبر مشاركة ← Family Cookbook.',
+    androidShareReady: 'فيك تشارك روابط أو نصوص أو صور أو رسائل صوتية لوصفات دغري من Chrome أو واتساب أو الصور عبر مشاركة ← Family Cookbook.',
     iosShareTip: 'نصيحة: جهّز زر المشاركة عالآيفون تحت لتبعت الوصفات دغري من Safari أو إنستغرام.',
     iosShortcutLink: 'جهّز زر المشاركة عالآيفون',
     otherIphone: 'عم تجهّز آيفون لحدا؟ اعرض إعداد زر المشاركة عالآيفون',
