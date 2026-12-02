@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { collection, doc, getDoc, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { NUTRIENT_KEYS, type Ingredient, type Lang, type Nutrition } from '@shared/types';
 import { unitName } from '@shared/units';
-import { db } from '../firebase';
+import { AI_CALL_TIMEOUT, call, db } from '../firebase';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
 import { autoTranslateRecipe, missingTranslations, savePrivateNote, setFavorite, trashRecipe, updateRecipe } from '../data/api';
@@ -211,12 +211,16 @@ export default function RecipeView() {
   const [menu, setMenu] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [calcNutrition, setCalcNutrition] = useState<{ id: string; value: Nutrition } | null>(null);
+  const [calcBusy, setCalcBusy] = useState(false);
+  const [calcErr, setCalcErr] = useState<string | null>(null);
   const noteLoaded = useRef('');
   const mainInput = useRef<HTMLInputElement>(null);
   const wake = useWakeLock();
 
   useEffect(() => {
     setViewLang(null);
+    setCalcErr(null);
   }, [id, lang]);
 
   useEffect(() => {
@@ -494,11 +498,55 @@ export default function RecipeView() {
               ))}
             </div>
             <p className="muted small">{t('recipe.checkHint')}</p>
-            {hasNutrition(recipe.nutrition) && (
-              <Suspense fallback={null}>
-                <NutritionView nutrition={recipe.nutrition} servings={base ? wanted : null} />
-              </Suspense>
-            )}
+            {(() => {
+              const shownNutrition = hasNutrition(recipe.nutrition)
+                ? recipe.nutrition
+                : calcNutrition?.id === recipe.id && hasNutrition(calcNutrition.value)
+                  ? calcNutrition.value
+                  : null;
+              if (shownNutrition) {
+                return (
+                  <Suspense fallback={null}>
+                    <NutritionView nutrition={shownNutrition} servings={base ? wanted : null} defaultOpen={calcNutrition?.id === recipe.id} />
+                  </Suspense>
+                );
+              }
+              const metricText = recipe.text[lang === 'ar' ? 'en' : lang] ?? recipe.text.de ?? recipe.text.en ?? recipe.text.original;
+              const hasIngredients = metricText.ingredients.some((i) => i.name.trim());
+              if (recipe.deletedAt || !hasIngredients) return null;
+              const calculate = async () => {
+                if (calcBusy) return;
+                setCalcBusy(true);
+                setCalcErr(null);
+                try {
+                  const res = await call(
+                    'estimateNutrition',
+                    { text: metricText, servings: recipe.servings ?? null, lang, recipeId: recipe.id },
+                    { timeout: AI_CALL_TIMEOUT },
+                  );
+                  setCalcNutrition({
+                    id: recipe.id,
+                    value: { perServing: res.perServing, source: 'ai', servings: res.servings, confidence: res.confidence, updatedAt: new Date() },
+                  });
+                } catch (e) {
+                  const { aiErrorMessage } = await import('../lib/aiErrors');
+                  setCalcErr(aiErrorMessage(e, t));
+                } finally {
+                  setCalcBusy(false);
+                }
+              };
+              return (
+                <div className="nutrition-view nutrition-empty">
+                  <div className="nutrition-empty-row">
+                    <strong>{t('nutrition.title')}</strong>
+                    <button type="button" className="btn btn-soft nutrition-calc-btn" onClick={() => void calculate()} disabled={calcBusy}>
+                      <Icon name="refresh" /> {calcBusy ? t('nutrition.calculating') : t('nutrition.calculate')}
+                    </button>
+                  </div>
+                  {calcErr && <p className="form-error small">{calcErr}</p>}
+                </div>
+              );
+            })()}
           </section>
 
           <section className="steps" aria-labelledby="steps-h">

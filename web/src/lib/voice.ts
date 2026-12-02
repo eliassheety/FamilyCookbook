@@ -89,6 +89,7 @@ const AUDIO_MIME_MAP: Record<string, { contentType: string; ext: string }> = {
   'audio/mpeg': { contentType: 'audio/mpeg', ext: 'mp3' },
   'audio/mp3': { contentType: 'audio/mpeg', ext: 'mp3' },
   'audio/ogg': { contentType: 'audio/ogg', ext: 'ogg' },
+  'application/ogg': { contentType: 'audio/ogg', ext: 'ogg' },
   'audio/opus': { contentType: 'audio/ogg', ext: 'ogg' },
   'audio/wav': { contentType: 'audio/wav', ext: 'wav' },
   'audio/x-wav': { contentType: 'audio/wav', ext: 'wav' },

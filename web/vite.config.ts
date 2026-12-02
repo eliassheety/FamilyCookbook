@@ -53,7 +53,13 @@ export default defineConfig({
             title: 'title',
             text: 'text',
             url: 'url',
-            files: [{ name: 'images', accept: ['image/*'] }],
+            files: [
+              { name: 'images', accept: ['image/*'] },
+              {
+                name: 'audio',
+                accept: ['audio/*', 'application/ogg', '.opus', '.ogg', '.oga', '.m4a', '.mp3', '.aac', '.wav', '.webm', '.3gp', '.flac'],
+              },
+            ],
           },
         },
       },

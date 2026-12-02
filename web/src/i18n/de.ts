@@ -70,7 +70,7 @@ export default defineLocale({
   edit: {
     newTitle: 'Rezept prüfen', editTitle: 'Rezept bearbeiten', title: 'Titel', description: 'Kurzbeschreibung', servings: 'Portionen',
     prep: 'Vorbereitung (Min.)', cook: 'Kochen (Min.)', total: 'Gesamt (Min.)', ingredients: 'Zutaten', steps: 'Schritte', notes: 'Notizen & Tipps',
-    amount: 'Menge', unit: 'Einheit', name: 'Zutat', note: 'Hinweis', group: 'Gruppe', asWritten: 'Im Original „{{text}}“',
+    amount: 'Menge', unit: 'Einheit', unitNone: '– Keine Einheit', unitCustom: 'Andere…', name: 'Zutat', note: 'Hinweis', group: 'Gruppe', asWritten: 'Im Original „{{text}}“',
     addIngredient: 'Zutat hinzufügen', addStep: 'Schritt hinzufügen', step: 'Schritt {{n}}', removeRow: 'Entfernen',
     source: 'Quelle', sourceType: 'Art', sourceName: 'Name', sourceUrl: 'Link', sourceAuthor: 'Ursprünglich von',
     sourceTypes: { url: 'Webseite / Social Media', photo: 'Foto / Buch / Heft', text: 'Text', manual: 'Familienrezept' },
@@ -181,7 +181,7 @@ export default defineLocale({
     bannerIos: 'Auf den iPhone-/iPad-Home-Bildschirm legen – schnell und offline bereit.',
     bannerDesktop: 'Als eigene App installieren für schnellen Zugriff.',
     installedBadge: 'Auf diesem Gerät installiert',
-    androidShareReady: 'Du kannst Rezept-Links, Texte oder Fotos direkt aus Chrome, WhatsApp oder der Galerie über Teilen → Family Cookbook schicken.',
+    androidShareReady: 'Du kannst Rezept-Links, Texte, Fotos oder Sprachnachrichten direkt aus Chrome, WhatsApp oder der Galerie über Teilen → Family Cookbook schicken.',
     iosShareTip: 'Tipp: Richte unten den iPhone-Teilen-Button ein, damit du Rezepte direkt aus Safari oder Instagram schicken kannst.',
     iosShortcutLink: 'iPhone-Teilen-Button einrichten',
     otherIphone: 'Richtest du ein iPhone ein? iPhone-Teilen-Button anzeigen',

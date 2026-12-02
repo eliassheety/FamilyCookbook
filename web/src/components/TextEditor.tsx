@@ -1,11 +1,13 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Ingredient, Lang, RecipeText, UncertainFlag } from '@shared/types';
-import { UNITS, normalizeUnit, unitName } from '@shared/units';
+import { UNITS, normalizeUnit, unitDef } from '@shared/units';
 import { Icon } from './Icon';
 import { iso } from '../lib/recipeText';
 import { formatIngredientAmount, parseAmountInput } from '../lib/scale';
 import { intlLocale } from '../i18n';
+
+const CUSTOM_UNIT = '__custom__';
 
 /**
  * Amount field: free text ("1,5", "1 1/2", "½", "2-3"), parsed when leaving the field and then shown
@@ -59,30 +61,70 @@ function AmountInput({ ing, lang, onCommit }: { ing: Ingredient; lang: Lang; onC
   );
 }
 
-/** Unit field: a combobox with the common units (shown in the text's language) that also takes free text. */
-function UnitInput({ ing, lang, listId, onCommit }: { ing: Ingredient; lang: Lang; listId: string; onCommit: (unit: string | null) => void }) {
+/** Unit field: native dropdown of the standard units (in the tab's language) with an "Other…" free-text escape hatch. */
+function UnitInput({ ing, lang, onCommit }: { ing: Ingredient; lang: Lang; onCommit: (unit: string | null) => void }) {
   const { t } = useTranslation();
-  const shown = unitName(ing.unit, lang);
-  const [text, setText] = useState<string | null>(null);
-  const commit = () => {
-    if (text == null) return;
-    const unit = normalizeUnit(text);
-    setText(null);
+  const normalized = normalizeUnit(ing.unit);
+  const isKnown = !!unitDef(normalized);
+  const customStored = normalized && !isKnown ? normalized : null;
+  const selectValue = normalized ?? '';
+  const [customText, setCustomText] = useState<string | null>(null);
+
+  const commitCustom = () => {
+    if (customText == null) return;
+    const unit = normalizeUnit(customText);
+    setCustomText(null);
     if (unit !== ing.unit) onCommit(unit);
   };
+
+  if (customText !== null) {
+    return (
+      <input
+        className="ing-unit"
+        autoFocus
+        autoComplete="off"
+        aria-label={t('edit.unit')}
+        placeholder={t('edit.unit')}
+        value={customText}
+        onChange={(e) => setCustomText(e.target.value)}
+        onBlur={commitCustom}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitCustom();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setCustomText(null);
+          }
+        }}
+      />
+    );
+  }
+
   return (
-    <input
-      className="ing-unit"
-      list={listId}
-      autoComplete="off"
-      data-fit
+    <select
+      className={`ing-unit${selectValue ? '' : ' is-empty'}`}
       aria-label={t('edit.unit')}
-      placeholder={t('edit.unit')}
-      value={text ?? shown}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), commit())}
-    />
+      value={selectValue}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (v === CUSTOM_UNIT) {
+          setCustomText(customStored ?? '');
+          return;
+        }
+        const next = v || null;
+        if (next !== ing.unit) onCommit(next);
+      }}
+    >
+      <option value="">{selectValue ? t('edit.unitNone') : t('edit.unit')}</option>
+      {UNITS.map((u) => (
+        <option key={u.code} value={u.code}>
+          {u.names[lang]}
+        </option>
+      ))}
+      {customStored && <option value={customStored}>{customStored}</option>}
+      <option value={CUSTOM_UNIT}>{t('edit.unitCustom')}</option>
+    </select>
   );
 }
 
@@ -142,7 +184,6 @@ export function TextEditor({
   onRowRemove?: (list: 'ingredients' | 'steps', index: number) => void;
 }) {
   const { t } = useTranslation();
-  const unitListId = `unit-list-${useId().replace(/:/g, '')}`;
   const flagsFor = (path: string) => flags.filter((f) => f.field === path);
   const renderFlags = (list: UncertainFlag[]) =>
     onResolveFlag &&
@@ -194,7 +235,7 @@ export function TextEditor({
               <li key={i} className={`ing-row${rowFlags.length ? ' has-flag' : ''}`}>
                 <div className="ing-grid">
                   <AmountInput ing={ing} lang={unitLang} onCommit={(p) => setIng(i, p)} />
-                  <UnitInput ing={ing} lang={unitLang} listId={unitListId} onCommit={(unit) => setIng(i, { unit })} />
+                  <UnitInput ing={ing} lang={unitLang} onCommit={(unit) => setIng(i, { unit })} />
                   <input className="ing-name" aria-label={t('edit.name')} placeholder={t('edit.name')} value={ing.name} onChange={(e) => setIng(i, { name: e.target.value })} />
                   <input className="ing-note" aria-label={t('edit.note')} placeholder={t('edit.note')} value={ing.note ?? ''} onChange={(e) => setIng(i, { note: e.target.value || undefined })} />
                   <div className="row-actions">
@@ -218,11 +259,6 @@ export function TextEditor({
         <button type="button" className="btn btn-soft" onClick={() => onChange({ ...value, ingredients: [...value.ingredients, { amount: null, unit: null, name: '' }] })}>
           <Icon name="plus" /> {t('edit.addIngredient')}
         </button>
-        <datalist id={unitListId}>
-          {UNITS.map((u) => (
-            <option key={u.code} value={u.names[unitLang]} />
-          ))}
-        </datalist>
       </fieldset>
 
       <fieldset className="group">

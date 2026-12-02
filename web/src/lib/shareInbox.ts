@@ -7,11 +7,38 @@ export interface SharedPayload {
   url?: string;
   /** Materialised copies (Blob with type) — File handles from the share POST don't survive reliably in IndexedDB. */
   files: Blob[];
+  /** Shared audio files (e.g. WhatsApp voice notes), materialised as Blobs with audio MIME types. */
+  audioFiles?: Blob[];
   at: number;
 }
 
 export const SHARE_KEY = 'fkb-share-inbox';
 const MAX_AGE = 24 * 3600 * 1000;
+
+const AUDIO_EXT_MIME: Record<string, string> = {
+  opus: 'audio/ogg',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  mp3: 'audio/mpeg',
+  aac: 'audio/aac',
+  wav: 'audio/wav',
+  webm: 'audio/webm',
+  flac: 'audio/flac',
+  '3gp': 'audio/3gpp',
+  '3gpp': 'audio/3gpp',
+};
+const AUDIO_FILENAME_RE = /\.(opus|ogg|oga|m4a|mp3|aac|wav|webm|flac|3gp|3gpp)$/i;
+
+/** Infers a normalised audio MIME type from a shared File's type/name (handles WhatsApp .opus and application/ogg). */
+export function inferAudioMime(type: string, name: string): string {
+  const base = (type || '').split(';')[0].trim().toLowerCase();
+  if (base === 'application/ogg') return 'audio/ogg';
+  if (base.startsWith('audio/')) return base;
+  const ext = /\.([a-z0-9]{2,5})$/i.exec(name)?.[1]?.toLowerCase();
+  return (ext && AUDIO_EXT_MIME[ext]) || '';
+}
 
 /** Reads the stashed share WITHOUT removing it (it is removed only after the draft was created — clearSharedPayload). */
 export async function peekSharedPayload(): Promise<SharedPayload | null> {
@@ -46,12 +73,14 @@ export function splitUrlAndText(raw: string): { url?: string; text?: string } {
 }
 
 /** url + text for the draft from an Android share: title kept (also without text), the link only once. */
-export function sharedInput(p: Pick<SharedPayload, 'title' | 'text' | 'url'>): { url?: string; text?: string } {
+export function sharedInput(p: Pick<SharedPayload, 'title' | 'text' | 'url' | 'audioFiles'>): { url?: string; text?: string } {
   const fromText = splitUrlAndText([p.text, p.url].filter(Boolean).join('\n'));
   const url = p.url ? trimUrl(p.url) : fromText.url;
   let text = fromText.text;
   if (url && text) text = text.split(url).join(' ').replace(/\s+\n/g, '\n').trim() || undefined;
   const title = p.title?.trim();
-  if (title && title !== url && !(text ?? '').includes(title)) text = text ? `${title}\n${text}` : title;
+  // Android often puts the filename ("PTT-20261202-WA0001.opus") in title when sharing a voice note — don't pollute the transcript.
+  const isBareAudioFilename = !!p.audioFiles?.length && !!title && AUDIO_FILENAME_RE.test(title) && !/\s/.test(title);
+  if (title && !isBareAudioFilename && title !== url && !(text ?? '').includes(title)) text = text ? `${title}\n${text}` : title;
   return { url, text };
 }

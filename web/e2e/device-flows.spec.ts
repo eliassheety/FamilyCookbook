@@ -302,4 +302,78 @@ test.describe('device simulator flows (Android / iOS install & cooking wake lock
       await close();
     }
   });
+
+  test('Editor: unit dropdown selects standard units and supports custom free-text units', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, { userAgent: ANDROID_UA });
+    try {
+      await page.evaluate(() => {
+        history.pushState(null, '', '/new');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const unitSelect = page.locator('select.ing-unit').first();
+      await expect(unitSelect).toBeVisible();
+      await expect(unitSelect).toHaveValue('');
+
+      // Pick a standard unit from the dropdown
+      await unitSelect.selectOption('tbsp');
+      await expect(unitSelect).toHaveValue('tbsp');
+
+      // Pick "Other…" to enter a custom free-text unit, then confirm it stays in the select
+      await unitSelect.selectOption('__custom__');
+      const customInput = page.locator('input.ing-unit').first();
+      await expect(customInput).toBeVisible();
+      await customInput.fill('Stange');
+      await customInput.press('Enter');
+      await expect(page.locator('select.ing-unit').first()).toHaveValue('Stange');
+
+      // Entering an alias in custom mode snaps back to the canonical standard unit
+      await page.locator('select.ing-unit').first().selectOption('__custom__');
+      await page.locator('input.ing-unit').first().fill('Esslöffel');
+      await page.locator('input.ing-unit').first().press('Enter');
+      await expect(page.locator('select.ing-unit').first()).toHaveValue('tbsp');
+
+      // Clearing back to no unit
+      await page.locator('select.ing-unit').first().selectOption('');
+      await expect(page.locator('select.ing-unit').first()).toHaveValue('');
+    } finally {
+      await close();
+    }
+  });
+
+  test('Recipe page: non-author can calculate and immediately view nutrition on a recipe without nutrition', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, { userAgent: ANDROID_UA });
+    try {
+      let seenRecipeId: string | undefined;
+      await page.route('**/estimateNutrition', async (route) => {
+        const body = route.request().postDataJSON() as { data?: { recipeId?: string } } | null;
+        seenRecipeId = body?.data?.recipeId;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            result: {
+              perServing: { kcal: 380, protein: 14.5, carbs: 42, sugar: 4.1, fat: 16.2, saturatedFat: 3.1, fiber: 5.2, salt: 1.4 },
+              servings: 4,
+              confidence: 'high',
+              items: [],
+            },
+          }),
+        });
+      });
+
+      await page.evaluate(() => {
+        history.pushState(null, '', '/r/warak-enab');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const calcBtn = page.locator('.nutrition-empty .nutrition-calc-btn');
+      await expect(calcBtn).toBeVisible();
+      await calcBtn.click();
+
+      await expect(page.locator('details.nutrition-view[open]')).toBeVisible();
+      await expect(page.locator('.nutrition-table')).toContainText('380 kcal');
+      expect(seenRecipeId).toBe('warak-enab');
+    } finally {
+      await close();
+    }
+  });
 });

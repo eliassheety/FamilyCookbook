@@ -1,7 +1,7 @@
 // Pure helpers (no Firebase imports) — unit-tested in functions/test.
 import { createHash, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
-import type { Lang } from '@shared/types';
+import { NUTRIENT_KEYS, type Lang, type Nutrition, type Recipe } from '@shared/types';
 
 // ───────────── Tokens ─────────────
 
@@ -292,6 +292,19 @@ export function isPrivate(r: { visibility?: unknown } | undefined | null): boole
 }
 export function isVisibleTo(r: { visibility?: unknown; addedBy?: unknown }, uid: string): boolean {
   return !isPrivate(r) || r.addedBy === uid;
+}
+
+export function hasNutritionValues(n: Pick<Nutrition, 'perServing'> | null | undefined): boolean {
+  return !!n && NUTRIENT_KEYS.some((k) => n.perServing?.[k] != null);
+}
+
+/** Pure decision helper for saving an AI nutrition estimate onto a recipe (only if visible, active, and still empty). */
+export function shouldPersistRecipeNutrition(
+  recipe: Pick<Recipe, 'visibility' | 'addedBy' | 'deletedAt' | 'nutrition'> | null | undefined,
+  callerUid: string,
+): 'not-found' | 'already-set' | 'persist' {
+  if (!recipe || recipe.deletedAt || !isVisibleTo(recipe, callerUid)) return 'not-found';
+  return hasNutritionValues(recipe.nutrition) ? 'already-set' : 'persist';
 }
 
 // ───────────── Misc ─────────────

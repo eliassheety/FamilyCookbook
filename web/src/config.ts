@@ -9,4 +9,5 @@ export const IMPORT_JPEG_QUALITY = 0.9;
 export const DISPLAY_MAX_EDGE = 1600; // px, comment + main photos
 export const DISPLAY_JPEG_QUALITY = 0.8;
 export const MAX_IMPORT_PHOTOS = 10;
+export const MAX_IMPORT_AUDIO = 5;
 export const MAX_COMMENT_PHOTOS = 4;

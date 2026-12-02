@@ -3,6 +3,7 @@ import {
   generateToken, hashToken, parseBearer, rateLimitStep, normalizeUrl, extractFirstUrl, isPrivateHost,
   titleTokens, jaccard, findDuplicates, validateMentions, detectImageType, splitBase64Images, isBase64,
   cleanString, dateStamp, slugifyLabelId, applyLabelChange, escapeHtml, stableStringify, mapLimit,
+  hasNutritionValues, shouldPersistRecipeNutrition,
 } from '../src/lib/util';
 
 describe('tokens', () => {
@@ -147,5 +148,30 @@ describe('misc', () => {
   });
   it('mapLimit preserves order', async () => {
     expect(await mapLimit([3, 1, 2], 2, async (x) => x * 2)).toEqual([6, 2, 4]);
+  });
+});
+
+describe('nutrition persistence guard', () => {
+  const emptyPer = { kcal: null, protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fiber: null, salt: null };
+  const filledNutrition = { perServing: { ...emptyPer, kcal: 420, protein: 12 }, source: 'manual' as const, updatedAt: new Date() };
+
+  it('detects whether nutrition has any non-null nutrient', () => {
+    expect(hasNutritionValues(null)).toBe(false);
+    expect(hasNutritionValues(undefined)).toBe(false);
+    expect(hasNutritionValues({ perServing: emptyPer })).toBe(false);
+    expect(hasNutritionValues(filledNutrition)).toBe(true);
+  });
+
+  it('allows any family member to persist missing nutrition on a family recipe without overwriting existing values', () => {
+    expect(shouldPersistRecipeNutrition({ visibility: 'family', addedBy: 'author', deletedAt: null, nutrition: null }, 'other-member')).toBe('persist');
+    expect(shouldPersistRecipeNutrition({ addedBy: 'author', deletedAt: null, nutrition: null }, 'other-member')).toBe('persist');
+    expect(shouldPersistRecipeNutrition({ visibility: 'family', addedBy: 'author', deletedAt: null, nutrition: filledNutrition }, 'other-member')).toBe('already-set');
+  });
+
+  it('blocks private recipes belonging to someone else and deleted/missing recipes', () => {
+    expect(shouldPersistRecipeNutrition(null, 'other-member')).toBe('not-found');
+    expect(shouldPersistRecipeNutrition({ visibility: 'family', addedBy: 'author', deletedAt: new Date(), nutrition: null }, 'other-member')).toBe('not-found');
+    expect(shouldPersistRecipeNutrition({ visibility: 'private', addedBy: 'author', deletedAt: null, nutrition: null }, 'other-member')).toBe('not-found');
+    expect(shouldPersistRecipeNutrition({ visibility: 'private', addedBy: 'author', deletedAt: null, nutrition: null }, 'author')).toBe('persist');
   });
 });

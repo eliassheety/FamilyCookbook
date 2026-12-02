@@ -481,9 +481,15 @@ textarea:focus {
       'note actions';
   }
 }
+select.ing-unit.is-empty {
+  color: var(--ink-muted);
+}
+select.ing-unit option {
+  color: var(--ink);
+}
 @container ing-rows (min-width: 720px) {
   .ing-grid {
-    grid-template-columns: 7.25rem 7.25rem minmax(0, 1.6fr) minmax(6.5rem, 1fr) auto;
+    grid-template-columns: 7rem 8.5rem minmax(0, 1.6fr) minmax(6.5rem, 1fr) auto;
     grid-template-areas: 'amount unit name note actions';
   }
 }
@@ -933,15 +939,31 @@ textarea:focus {
   font-size: 1.12rem;
   font-weight: 600;
 }
-.nutrition-view .summary-text strong {
+.nutrition-view .summary-text strong,
+.nutrition-empty-row strong {
   font-family: var(--font-display);
   font-size: 1.06rem;
   font-weight: 600;
 }
+.nutrition-empty {
+  padding-block: 10px;
+}
+.nutrition-empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.nutrition-empty .form-error {
+  margin: 8px 0 0;
+}
 [lang='ar'] .nutrition-edit > summary,
 [dir='rtl'] .nutrition-edit > summary,
 [lang='ar'] .nutrition-view .summary-text strong,
-[dir='rtl'] .nutrition-view .summary-text strong {
+[dir='rtl'] .nutrition-view .summary-text strong,
+[lang='ar'] .nutrition-empty-row strong,
+[dir='rtl'] .nutrition-empty-row strong {
   font-weight: 700;
   line-height: 1.5;
 }

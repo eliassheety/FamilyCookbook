@@ -5,7 +5,7 @@ import { logger } from 'firebase-functions';
 import { db, bucket, FieldValue } from './lib/firebase';
 import { safeFetch } from './lib/fetch';
 import { IMPORT_ORIGINAL, normalizeImage } from './lib/aiImage';
-import { detectImageType, stableStringify } from './lib/util';
+import { detectImageType, hasNutritionValues, stableStringify } from './lib/util';
 import {
   MAIN_IMAGE, THUMB_IMAGE, THUMB_SOURCE_MAX_BYTES, NotAnImageError,
   isThumbSource, mainPathFor, resizeToJpeg, thumbAction, thumbPathFor,
@@ -264,9 +264,10 @@ export const onRecipeUpdated = onDocumentUpdatedWithAuthContext({ document: 'rec
   };
 
   const changed = allChanged.filter((k) => !SYSTEM_FIELDS.includes(k));
-  if (!changed.length || changed.every((k) => TRASH_FIELDS.includes(k))) {
+  const nutritionBackfill = serverWrite && changed.length === 1 && changed[0] === 'nutrition' && !hasNutritionValues(b.nutrition);
+  if (!changed.length || nutritionBackfill || changed.every((k) => TRASH_FIELDS.includes(k))) {
     await thumbWork().catch((e) => logger.warn('Thumbnail sync failed', { recipeId: id, error: String(e) }));
-    return; // bookkeeping only, or trash / restore → no version
+    return; // bookkeeping only, AI nutrition backfill, or trash / restore → no version
   }
 
   const changedBy =

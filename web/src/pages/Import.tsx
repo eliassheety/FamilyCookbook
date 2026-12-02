@@ -10,7 +10,7 @@ import { PageHeader } from '../components/Layout';
 import { PhotoPicker } from '../components/PhotoPicker';
 import { Icon, type IconName } from '../components/Icon';
 import { Spinner } from '../components/States';
-import { MAX_IMPORT_PHOTOS } from '../config';
+import { MAX_IMPORT_AUDIO, MAX_IMPORT_PHOTOS } from '../config';
 
 const VoiceImport = lazy(() => import('../components/VoiceImport'));
 
@@ -63,7 +63,7 @@ export default function ImportPage() {
         files: photos,
         audioFiles,
         visibility: justMe ? 'private' : undefined,
-        onProgress: (n, total) => setBusy(t(via === 'voice' ? 'voice.uploading' : 'import.uploading', { n, total })),
+        onProgress: (n, total) => setBusy(t(via === 'voice' || (audioFiles?.length && !photos.length) ? 'voice.uploading' : 'import.uploading', { n, total })),
       });
       await onCreated?.().catch(() => undefined);
       nav(`/drafts/${id}`, { replace: true });
@@ -78,8 +78,12 @@ export default function ImportPage() {
   async function runShare(p: SharedPayload) {
     setPendingShare(null);
     setBusy(t('import.sharedReceived'));
+    const audio = (p.audioFiles ?? []).slice(0, MAX_IMPORT_AUDIO);
+    const baseInput = sharedInput(p);
+    // Voice messages shared from WhatsApp etc. should use the spoken distillation prompt.
+    const input = audio.length ? { ...baseInput, spoken: true } : baseInput;
     // The stash is removed only after the draft exists – a failed upload can be retried.
-    const ok = await submit('share-target', sharedInput(p), p.files.slice(0, MAX_IMPORT_PHOTOS), clearSharedPayload);
+    const ok = await submit('share-target', input, p.files.slice(0, MAX_IMPORT_PHOTOS), clearSharedPayload, audio.length ? audio : undefined);
     if (!ok) setPendingShare(p);
   }
 

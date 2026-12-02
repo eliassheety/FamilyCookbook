@@ -6,7 +6,7 @@ import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
 import { set } from 'idb-keyval';
-import { SHARE_KEY, type SharedPayload } from './lib/shareInbox';
+import { SHARE_KEY, inferAudioMime, type SharedPayload } from './lib/shareInbox';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -30,11 +30,24 @@ self.addEventListener('fetch', (event: FetchEvent) => {
             .filter((f): f is File => f instanceof File && f.size > 0)
             .map(async (f) => new Blob([await f.arrayBuffer()], { type: f.type || (/\.(heic|heif)$/i.test(f.name) ? 'image/heic' : '') })),
         );
+        const audioFiles = await Promise.all(
+          form
+            .getAll('audio')
+            .filter((f): f is File => f instanceof File && f.size > 0)
+            .map(async (f) => new Blob([await f.arrayBuffer()], { type: inferAudioMime(f.type, f.name) })),
+        );
         const str = (k: string) => {
           const v = form.get(k);
           return typeof v === 'string' && v.trim() ? v.trim() : undefined;
         };
-        const payload: SharedPayload = { title: str('title'), text: str('text'), url: str('url'), files, at: Date.now() };
+        const payload: SharedPayload = {
+          title: str('title'),
+          text: str('text'),
+          url: str('url'),
+          files,
+          ...(audioFiles.length ? { audioFiles } : {}),
+          at: Date.now(),
+        };
         await set(SHARE_KEY, payload);
       } catch (e) {
         console.error('share-target failed', e);

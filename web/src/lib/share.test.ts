@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { sharedInput, splitUrlAndText } from './shareInbox';
+import { inferAudioMime, sharedInput, splitUrlAndText } from './shareInbox';
 import { isHeic, passThroughUpload } from './image';
+import { normalizeUploadAudioType } from './voice';
 
 describe('Android share → draft input', () => {
   it('keeps the title also when there is no text', () => {
@@ -15,6 +16,18 @@ describe('Android share → draft input', () => {
   it('finds the link inside the text and does not duplicate a title that is already there', () => {
     expect(sharedInput({ title: 'Hummus', text: 'Hummus – so gut https://insta.com/p/1).' })).toEqual({ url: 'https://insta.com/p/1', text: 'Hummus – so gut ).' });
     expect(sharedInput({ text: 'Rezept: 200 g Mehl' })).toEqual({ url: undefined, text: 'Rezept: 200 g Mehl' });
+  });
+  it('drops bare WhatsApp audio filenames from title when audio clips are shared, but keeps real titles', () => {
+    const clip = new Blob([new Uint8Array(4)], { type: 'audio/ogg' });
+    expect(sharedInput({ title: 'PTT-20261202-WA0001.opus', audioFiles: [clip] })).toEqual({ url: undefined, text: undefined });
+    expect(sharedInput({ title: 'Omas Kibbeh Rezept', audioFiles: [clip] })).toEqual({ url: undefined, text: 'Omas Kibbeh Rezept' });
+  });
+  it('infers audio MIME types from WhatsApp .opus / application/ogg shares', () => {
+    expect(inferAudioMime('audio/ogg; codecs=opus', 'PTT-20261202-WA0001.opus')).toBe('audio/ogg');
+    expect(inferAudioMime('application/ogg', 'PTT-20261202-WA0001.opus')).toBe('audio/ogg');
+    expect(inferAudioMime('', 'PTT-20261202-WA0001.opus')).toBe('audio/ogg');
+    expect(inferAudioMime('application/octet-stream', 'voice.m4a')).toBe('audio/mp4');
+    expect(normalizeUploadAudioType(new Blob([new Uint8Array(4)], { type: 'application/ogg' }))).toEqual({ contentType: 'audio/ogg', ext: 'ogg' });
   });
 });
 
