@@ -88,6 +88,7 @@ const en = {
   recipe: {
     addedBy: 'Added by {{name}}', from: 'from {{source}}', servings: 'Servings', fewer: 'Fewer servings', moreServings: 'More servings',
     ingredients: 'Ingredients', steps: 'Preparation', notes: 'Notes', showOriginal: 'Original', showTranslation: 'Translation',
+    keepAwake: 'Keep screen on', keepAwakeOn: 'Screen stays on',
     originalPhotos: 'Original pages', favorite: 'Favorite', unfavorite: 'Remove favorite', addToCollection: 'Add to cookbook',
     myNote: 'My private note', notePlaceholder: 'Only you see this – e.g. “less sugar next time”', noteSaved: 'Note saved',
     cookedGallery: 'Family cooked it', cookedCount_one: 'Cooked {{count}} time', cookedCount_other: 'Cooked {{count}} times',
@@ -162,6 +163,35 @@ const en = {
     offline: 'You’re offline – connect to the internet and try again.',
     rejected: 'The AI couldn’t work with this text – check the recipe (title, ingredients) and try again.',
     generic: 'Something went wrong with the AI – please try again.',
+  },
+  install: {
+    title: 'Install app',
+    button: 'Install app',
+    bannerTitle: 'Install Family Cookbook',
+    bannerAndroid: 'Add to your home screen & share recipes straight from other apps.',
+    bannerIos: 'Add to your iPhone/iPad home screen for quick offline access.',
+    bannerDesktop: 'Install as a standalone app for quick access.',
+    installedBadge: 'Installed on this device',
+    androidShareReady: 'You can share recipe links, text, or photos straight from Chrome, WhatsApp, or your gallery via Share → Family Cookbook.',
+    iosShareTip: 'Tip: set up the iPhone share button below so you can send recipes straight from Safari or Instagram.',
+    iosShortcutLink: 'Set up iPhone share button',
+    otherIphone: 'Helping someone on an iPhone? Set up the iPhone share button',
+    openInSafari: 'You’re not in Safari right now. Open this page in Safari first so “Add to Home Screen” is available.',
+    androidSteps: [
+      'Tap the browser menu (⋮) in the top right.',
+      'Tap “Install app” or “Add to Home screen” and confirm.',
+      'Once installed, “Family Cookbook” also appears in your phone’s Share menu.',
+    ],
+    iosSteps: [
+      'Tap the Share button at the bottom of Safari (square with an arrow pointing up).',
+      'Scroll down and tap “Add to Home Screen”.',
+      'Tap “Add” in the top right — Family Cookbook now opens like a regular app.',
+    ],
+    desktopSteps: [
+      'Click the install icon on the right side of the browser address bar.',
+      'Or open the browser menu (⋮) and choose “Install Family Cookbook”.',
+    ],
+    dismiss: 'Dismiss install hint',
   },
   units: { g: 'g', kg: 'kg', ml: 'ml', l: 'l', tsp: 'tsp', tbsp: 'tbsp', pc: 'pc', pinch: 'pinch', cup: 'cup' },
 };

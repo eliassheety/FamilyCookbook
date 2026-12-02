@@ -4,8 +4,11 @@ import './styles/global.css';
 import './styles/theme.css';
 import { i18nReady } from './i18n';
 import { initFirebase } from './firebase';
+import { initInstallPrompt } from './lib/install';
 import { setupPwaUpdates } from './lib/pwaUpdate';
 import App from './App';
+
+initInstallPrompt();
 
 const root = createRoot(document.getElementById('root')!);
 

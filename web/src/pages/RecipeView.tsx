@@ -11,6 +11,7 @@ import { autoTranslateRecipe, missingTranslations, publishRecipe, savePrivateNot
 import { availableRecipeLangs, dirFor, iso, pickRecipeLang, type RecipeLangChoice } from '../lib/recipeText';
 import { sourceKey } from '../lib/filter';
 import { formatIngredientAmount, servingsFactor } from '../lib/scale';
+import { useWakeLock } from '../lib/wakeLock';
 import { aiErrorMessage } from '../lib/aiErrors';
 import { uploadErrorMessage } from '../lib/image';
 import { NutritionView, hasNutrition } from '../components/Nutrition';
@@ -214,6 +215,7 @@ export default function RecipeView() {
   const [note, setNote] = useState<string | null>(null);
   const noteLoaded = useRef('');
   const mainInput = useRef<HTMLInputElement>(null);
+  const wake = useWakeLock();
 
   useEffect(() => {
     setViewLang(null);
@@ -409,6 +411,16 @@ export default function RecipeView() {
             <span className="fact">
               <Icon name="pot" /> {t('recipe.cookedCount', { count: recipe.cookedCount })}
             </span>
+          )}
+          {wake.supported && (
+            <button
+              type="button"
+              className={`wake-btn${wake.active ? ' is-on' : ''}`}
+              aria-pressed={wake.active}
+              onClick={() => void wake.toggle()}
+            >
+              <Icon name="sun" size={17} /> {wake.active ? t('recipe.keepAwakeOn') : t('recipe.keepAwake')}
+            </button>
           )}
           {choices.length > 1 ? (
             <div className="lang-switch compact recipe-lang" role="radiogroup" aria-label={t('settings.language')}>

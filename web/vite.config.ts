@@ -70,6 +70,7 @@ export default defineConfig({
             // The Functions SDK stays out of this startup chunk: it's loaded on first call (src/firebase.ts).
             { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/](?!functions)/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler|i18next|react-i18next)[\\/]/ },
+            { name: 'ui', test: /src[\\/]components[\\/](States|Icon|Layout|Toast|Modal|InstallApp)\./ },
           ],
         },
       },
