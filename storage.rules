@@ -20,6 +20,10 @@ service firebase.storage {
       return request.resource.size <= 15 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)');
     }
+    function isAudio() {
+      return request.resource.size <= 20 * 1024 * 1024
+        && request.resource.contentType.matches('audio/(webm|mp4|mpeg|ogg|wav|x-m4a|m4a|aac|flac|opus|3gpp)');
+    }
     function recipePath(recipeId) { return /databases/(default)/documents/recipes/$(recipeId); }
     // Private ("try first") recipes: their files are visible to the author only — not even to admins.
     // Fail-closed: if the recipe document does not exist (e.g. deleted/purged), deny access.
@@ -37,10 +41,10 @@ service firebase.storage {
       return /databases/(default)/documents/recipes/$(recipeId)/comments/$(commentId);
     }
 
-    // Import photos — only the owner reads and writes, full quality (recipes get their own copies in original/).
+    // Import photos & voice recordings — only the owner reads and writes.
     match /uploads/{uid}/{draftId}/{file} {
       allow read: if isMember() && request.auth.uid == uid;
-      allow create, update: if isMember() && request.auth.uid == uid && isImage();
+      allow create, update: if isMember() && request.auth.uid == uid && (isImage() || isAudio());
       allow delete: if isMember() && request.auth.uid == uid;
     }
 

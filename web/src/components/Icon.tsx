@@ -41,6 +41,10 @@ const PATHS = {
   download: 'M12 4v11M7.5 11.5L12 16l4.5-4.5M5 19h14',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4l1.4-1.4',
   translate: 'M4 5h8M8 5v1c0 4-2 7-5 8M6 9c1 2 3 4 6 5M13 20l4-9 4 9M14.5 17h5',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8',
+  pause: 'M8 5h3v14H8zM13 5h3v14h-3z',
+  stop: 'M6 6h12v12H6z',
+  play: 'M7 5l12 7-12 7z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

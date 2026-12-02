@@ -2,13 +2,13 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
-import { ANTHROPIC_API_KEY } from './lib/config';
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY } from './lib/config';
 import { db, bucket, FieldValue } from './lib/firebase';
 import { requireMember, reqDocId } from './lib/auth';
 import { fetchHtml } from './lib/fetch';
 import { findDuplicates, isVisibleTo, slugifyLabelId, withDeadline, LABEL_ID_RE, type DupCandidate } from './lib/util';
 import { AI_LIMIT_MESSAGE, consumeAiQuota, requireAiQuota } from './lib/aiQuota';
-import { extractRecipe } from './ai';
+import { extractRecipe, MAX_AUDIO_BYTES } from './ai';
 import { normalizeImage } from './lib/aiImage';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import type { Draft, ExtractionResult, Label, LabelCategory, Recipe } from '@shared/types';
@@ -36,6 +36,18 @@ export async function loadImageFor(ownerUid: string, path: string): Promise<{ da
   if (Number(meta.size ?? 0) > MAX_IMAGE_BYTES) throw new Error('Image too large');
   const [data] = await file.download();
   return { data, mediaType: (meta.contentType as string) || 'image/jpeg' };
+}
+
+/** Loads an audio recording for transcription — only from the draft owner's own uploads. */
+export async function loadAudioFor(ownerUid: string, path: string): Promise<{ data: Buffer; mediaType: string }> {
+  if (!isAllowedDraftImagePath(ownerUid, path)) {
+    throw new Error(`Audio path not allowed: ${path}`);
+  }
+  const file = bucket().file(path);
+  const [meta] = await file.getMetadata();
+  if (Number(meta.size ?? 0) > MAX_AUDIO_BYTES) throw new Error('Audio clip too large');
+  const [data] = await file.download();
+  return { data, mediaType: (meta.contentType as string) || 'audio/webm' };
 }
 
 export async function activeLabels(): Promise<(Label & { id: string })[]> {
@@ -110,6 +122,7 @@ async function runPipeline(ref: DocumentReference, draft: Draft): Promise<void> 
     labels,
     dialect: 'lebanese',
     loadImage: (path: string) => loadImageFor(draft.ownerUid, path),
+    loadAudio: (path: string) => loadAudioFor(draft.ownerUid, path),
     prepareImage: (data: Buffer, maxB64: number) => normalizeImage(data, { maxB64 }),
     fetchUrl: fetchHtml,
   });
@@ -139,14 +152,14 @@ async function runPipeline(ref: DocumentReference, draft: Draft): Promise<void> 
 }
 
 export const onDraftCreated = onDocumentCreated(
-  { document: 'drafts/{draftId}', secrets: [ANTHROPIC_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
+  { document: 'drafts/{draftId}', secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
   async (event) => {
     await processDraft(event.params.draftId);
   },
 );
 
 export const reprocessDraft = onCall(
-  { invoker: 'public', secrets: [ANTHROPIC_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
+  { invoker: 'public', secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY], memory: '1GiB', timeoutSeconds: 300 },
   async (req) => {
     const caller = await requireMember(req);
     const draftId = reqDocId((req.data as { draftId?: unknown })?.draftId, 'draftId');

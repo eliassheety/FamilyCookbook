@@ -14,6 +14,7 @@ import { InstallPanel } from '../components/InstallApp';
 import { errorMessage } from '../components/States';
 import { useToast } from '../components/Toast';
 import { useInstallState } from '../lib/install';
+import { useTextSize, type TextSize } from '../lib/textSize';
 
 function Invite() {
   const { t } = useTranslation();
@@ -190,6 +191,8 @@ export default function Settings() {
   const { t, i18n } = useTranslation();
   const { user, member, isAdmin, signOut, changeLanguage } = useMemberSession();
   const { os } = useInstallState();
+  const [textSize, setTextSize] = useTextSize();
+  const textSizes: TextSize[] = ['normal', 'large'];
   return (
     <div className="page settings">
       <PageHeader title={t('settings.title')}>
@@ -206,6 +209,21 @@ export default function Settings() {
           {LANGS.map((l) => (
             <button key={l} role="radio" lang={l} aria-checked={i18n.language === l} className={i18n.language === l ? 'is-active' : ''} onClick={() => changeLanguage(l)}>
               {LANG_NAMES[l]}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="panel">
+        <h2>{t('settings.textSize')}</h2>
+        <p className="muted">{t('settings.textSizeHint')}</p>
+        <div className="lang-switch big text-size-switch" role="radiogroup" aria-label={t('settings.textSize')}>
+          {textSizes.map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={textSize === s} className={textSize === s ? 'is-active' : ''} onClick={() => setTextSize(s)}>
+              <span className={`text-size-sample is-${s}`} aria-hidden="true">
+                Aa
+              </span>
+              <span>{t(`settings.textSizeOption.${s}`)}</span>
             </button>
           ))}
         </div>

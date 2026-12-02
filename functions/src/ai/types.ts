@@ -1,5 +1,5 @@
 // Internal types of the AI module. Public contract types live in shared/types.ts.
-import type { Label } from '@shared/types';
+import type { Label, Lang } from '@shared/types';
 
 /** Minimal structural view of a Messages API response (what we read from it). */
 export interface AiContentBlock {
@@ -57,10 +57,20 @@ export type LabelWithId = Label & { id: string };
 /** Labels passed in may be full Firestore docs or the seed shape (no status = active). */
 export type LabelLike = Pick<Label, 'category' | 'names'> & { id: string; status?: Label['status'] };
 
+export interface AudioClip {
+  data: Buffer;
+  mediaType: string;
+  path?: string;
+}
+
 export interface ExtractContext extends AiOptions {
   labels: LabelLike[];
   dialect: 'lebanese';
   loadImage: (path: string) => Promise<{ data: Buffer; mediaType: string }>;
+  /** Loads an uploaded audio clip from Storage (draft owner's uploads folder only). */
+  loadAudio?: (path: string) => Promise<{ data: Buffer; mediaType: string }>;
+  /** Transcribes audio clips into text (defaults to Gemini Flash in production; injectable in tests). */
+  transcribeAudio?: (clips: AudioClip[], opts?: { spokenLang?: Lang }) => Promise<{ transcript: string; warnings?: string[] }>;
   fetchUrl?: (url: string) => Promise<{ html: string; finalUrl: string }>;
   /**
    * Normalises a loaded photo before it is sent (any format incl. HEIC → JPEG within `maxB64` bytes of base64).

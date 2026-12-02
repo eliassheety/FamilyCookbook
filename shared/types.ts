@@ -246,9 +246,15 @@ export interface Label {
 
 export interface ImportInput {
   url?: string;
-  text?: string; // pasted text, shared caption, Arabizi …
+  text?: string; // pasted text, shared caption, Arabizi, dictated transcript …
   /** Storage paths of uploaded photos (uploads/{uid}/{draftId}/…), in page order. */
   imagePaths?: string[];
+  /** Storage paths of uploaded voice recordings / audio notes (uploads/{uid}/{draftId}/…), in recording order. */
+  audioPaths?: string[];
+  /** True when `text` came from spoken dictation (tells the AI to distill tangents, pauses and self-corrections). */
+  spoken?: boolean;
+  /** Optional hint for the main spoken language (helps dialect transcription; mixed languages still allowed). */
+  spokenLang?: Lang;
   /** Optional hint from the user, e.g. "Oma's notebook". */
   sourceName?: string;
   /** Optional recipe name from the user. Hint for the AI, and it replaces the AI title of the original (single recipe). */
@@ -278,6 +284,8 @@ export interface ExtractionResult extends ExtractedRecipe {
   proposedLabels: { id: string; category: LabelCategory; names: Record<Lang, string> }[];
   source: RecipeSource;
   imageUrl?: string | null; // remote image found on the web page (og:image / JSON-LD image)
+  /** Raw transcript when audio clips were transcribed server-side (shown under "Show source" on draft review). */
+  transcript?: string;
   isRecipe: boolean; // false if the input didn't contain a recipe
   warnings: string[]; // e.g. "Instagram caption not available — share a screenshot instead"
 }
@@ -286,7 +294,7 @@ export interface ExtractionResult extends ExtractedRecipe {
 export interface Draft {
   ownerUid: string;
   status: 'processing' | 'ready' | 'failed' | 'saved' | 'discarded';
-  via: 'share-target' | 'shortcut' | 'paste' | 'photo' | 'manual';
+  via: 'share-target' | 'shortcut' | 'paste' | 'photo' | 'voice' | 'manual';
   input: ImportInput;
   /** Chosen at import ("Erst mal nur für mich"): the edit screen starts with this visibility. */
   visibility?: Visibility;

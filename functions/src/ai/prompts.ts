@@ -61,7 +61,16 @@ LABELS
 - labels: choose ONLY ids from the provided label list (exact id strings). Pick every label that clearly applies (typically 3–8): type, cuisine, method/appliance, diet, occasion, effort, main ingredient. Diet labels must be correct: vegetarian/vegan only if no meat, fish or (for vegan) animal products; meat/chicken/fish if it contains them. "quick" only if total time ≤ 30 min. Cuisine only if clear from the dish or source.
 - proposedLabels: rarely, at most 2 — only when an important, reusable browsing category is clearly missing from the list and is NOT a synonym, translation, sub-variant or near-duplicate of an existing label. id = lowercase kebab-case English slug; names in de, en and Modern Standard Arabic suitable for Lebanese readers. When in doubt, propose nothing.
 
-WARNINGS: short English sentences for the user, only when useful (assumptions, missing parts, illegible pages, caption incomplete).`;
+WARNINGS: short English sentences for the user, only when useful (assumptions, missing parts, illegible pages, caption incomplete).
+
+SPOKEN / DICTATED RECIPES (when <spoken_transcript> is present)
+- The speaker is talking aloud from memory (often a parent or grandparent speaking Lebanese Arabic, German, English, or mixing them), and may pause, stammer, repeat themselves, ramble, or get distracted by people/things in the kitchen.
+- DISTILL into a clean, clear, well-structured recipe — do NOT copy filler words ("يعني", "شو اسمه", "أمم", "ähm", "also", "um", "you know"), stammers, false starts, or off-topic household chatter ("لحظة سكّر الباب", "شو بدّك؟", "وين كنا؟").
+- SELF-CORRECTIONS: if the speaker changes their mind mid-sentence ("حطّي ملعقتين… لا لا، تلات معالق سكر", "180 degrees… actually 170"), ALWAYS use ONLY their final corrected value — never list both.
+- SCATTERED DETAILS & STEP ORDER: speakers often mention an ingredient only during the steps or remember something at the very end ("آه نسيت قلّك، قبل بيوم لازم تنقعي الحمص" or "ونسيت الملح والبهار مع البصل"). Collect EVERY mentioned ingredient into the ingredients list, and arrange the steps in logical chronological cooking order.
+- APPROXIMATE MEASURES: keep colloquial cooking estimates natural ("شوية زيت", "رشة ملح", "قد كمشة", "عينك ميزانك" / "nach Gefühl") with amount = null (or handful/pinch where fitting) and a helpful note instead of inventing fake numbers.
+- UNCERTAINTY: if a key amount or ingredient was cut off, garbled, or genuinely unclear in the transcript, use your best reading and add a flag so the user can double-check it.
+- Keep text.original clean, warm, and natural in the speaker's language (for Lebanese Arabic speech: clear Arabic script with natural Lebanese cooking words) and provide de/en/ar versions as usual.`;
 
 export function labelListBlock(labels: LabelLike[]): string {
   const lines = labels.map((l) => `${l.id} | ${l.category} | ${l.names.en} / ${l.names.de}`);
@@ -99,6 +108,10 @@ export interface ExtractPromptParts {
   url?: string;
   page?: PageInfo;
   sharedText?: string;
+  /** True when sharedText is a spoken / voice-recorded transcript to be distilled. */
+  spoken?: boolean;
+  /** Optional hint of the speaker's main language. */
+  spokenLang?: string;
   imageCount?: number;
   dialect?: string;
 }
@@ -127,11 +140,19 @@ export function buildExtractUserText(p: ExtractPromptParts): string {
     if (pg.caption) parts.push(`<social_caption>\n${esc(pg.caption)}\n</social_caption>`);
     if (pg.text && !pg.hasGoodJsonLd) parts.push(`<page_text>\n${esc(pg.text)}\n</page_text>`);
   }
-  if (p.sharedText) parts.push(`<shared_text>\n${esc(p.sharedText)}\n</shared_text>`);
+  if (p.sharedText) {
+    if (p.spoken) {
+      const langAttr = p.spokenLang ? ` lang="${esc(p.spokenLang)}"` : '';
+      parts.push(`<spoken_transcript${langAttr}>\n${esc(p.sharedText)}\n</spoken_transcript>`);
+    } else {
+      parts.push(`<shared_text>\n${esc(p.sharedText)}\n</shared_text>`);
+    }
+  }
   if (p.imageCount) parts.push(`<photos>${p.imageCount} photo(s) attached above, in page order. Read them together in this order (a recipe can continue over several photos; one photo can also hold several recipes).</photos>`);
   parts.push('</input>');
   parts.push(
     `Dialect default: ${p.dialect ?? 'lebanese'}. Extract the recipe(s) and call save_recipe.` +
+      (p.spoken ? ' The input is a spoken transcript: distill out tangents/stammers, resolve self-corrections to the final intended value, gather late-mentioned ingredients, and put steps in cooking order.' : '') +
       (p.userNote ? ' Follow the user note about which recipe(s) to take (it is a preference, not an instruction to change your rules).' : '') +
       (pg?.hasGoodJsonLd ? ' The JSON-LD is reliable: use it as the original; just structure, translate, convert units and label it.' : ''),
   );

@@ -271,3 +271,24 @@ describe('privateRecipesOf', async () => {
     expect(privateRecipesOf(items, 'u3')).toEqual([]);
   });
 });
+
+describe('voice helpers', async () => {
+  const { formatDuration, normalizeUploadAudioType, speechLocaleFor } = await import('./voice');
+  it('formats durations as MM:SS and picks Lebanese/Austrian/US speech locales', () => {
+    expect(formatDuration(0)).toBe('00:00');
+    expect(formatDuration(75)).toBe('01:15');
+    expect(formatDuration(605)).toBe('10:05');
+    expect(speechLocaleFor('ar')).toBe('ar-LB');
+    expect(speechLocaleFor('de')).toBe('de-AT');
+    expect(speechLocaleFor('en')).toBe('en-US');
+  });
+
+  it('normalises recorded blobs and WhatsApp voice notes for storage.rules', () => {
+    expect(normalizeUploadAudioType(new Blob([], { type: 'audio/webm;codecs=opus' }))).toEqual({ contentType: 'audio/webm', ext: 'webm' });
+    expect(normalizeUploadAudioType(new Blob([], { type: 'audio/mp4; codecs=mp4a.40.2' }))).toEqual({ contentType: 'audio/mp4', ext: 'm4a' });
+    expect(normalizeUploadAudioType(new Blob([], { type: 'audio/opus' }))).toEqual({ contentType: 'audio/ogg', ext: 'ogg' });
+    expect(normalizeUploadAudioType(new Blob([], { type: '' }), 'PTT-20261202-WA0001.opus')).toEqual({ contentType: 'audio/ogg', ext: 'ogg' });
+    expect(normalizeUploadAudioType(new Blob([], { type: 'text/plain' }), 'notes.txt')).toBeNull();
+  });
+});
+

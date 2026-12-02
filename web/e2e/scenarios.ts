@@ -68,7 +68,17 @@ export const SCENARIOS: Scenario[] = [
       await p.locator('.toggle-row input').check();
     },
   },
-  { name: 'import-manual', role: 'admin', path: () => '/import', ready: '.choice-grid', act: clickTab(2) },
+  {
+    name: 'import-voice',
+    role: 'member',
+    path: () => '/import',
+    ready: '.choice-grid',
+    act: async (p) => {
+      await clickTab(2)(p);
+      await p.locator('.voice-panel').waitFor();
+    },
+  },
+  { name: 'import-manual', role: 'admin', path: () => '/import', ready: '.choice-grid', act: clickTab(3) },
   { name: 'new-recipe', role: 'member', path: () => '/new', ready: '.ing-unit' },
 
   { name: 'drafts', role: 'admin', path: () => '/drafts', ready: 'main li' },
@@ -88,6 +98,18 @@ export const SCENARIOS: Scenario[] = [
   },
 
   { name: 'recipe', role: 'admin', path: () => '/r/topfenpalatschinken', ready: '.step-list' },
+  {
+    name: 'recipe-large-text',
+    role: 'member',
+    path: () => '/r/warak-enab',
+    ready: '.step-list',
+    act: async (p) => {
+      await p.evaluate(() => {
+        localStorage.setItem('fkb.textSize', 'large');
+        document.documentElement.dataset.textSize = 'large';
+      });
+    },
+  },
   { name: 'recipe-member', role: 'member', path: () => '/r/warak-enab', ready: '.step-list' },
   { name: 'recipe-edit', role: 'admin', path: () => '/r/topfenpalatschinken/edit', ready: '.ing-unit' },
   { name: 'recipe-suggest', role: 'member', path: () => '/r/kipferl/edit', ready: '.ing-unit' },
@@ -133,6 +155,15 @@ export const SCENARIOS: Scenario[] = [
   { name: 'collection-view', role: 'admin', path: (uid) => `/c/xmas-${uid}`, ready: 'main a[href^="/r/"]' },
   { name: 'collection-private', role: 'member', path: () => '/c/private', ready: 'main a[href^="/r/"]' },
   { name: 'settings', role: 'member', path: () => '/settings', ready: 'main .page' },
+  {
+    name: 'settings-large-text',
+    role: 'member',
+    path: () => '/settings',
+    ready: '.text-size-switch',
+    act: async (p) => {
+      await p.locator('.text-size-switch button').nth(1).click();
+    },
+  },
 
   // The overview must show the open counts (seeded requests, suggestions, proposed labels).
   { name: 'admin', role: 'admin', path: () => '/admin', ready: '.section-card.has-todo .pill' },

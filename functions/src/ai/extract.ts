@@ -3,16 +3,17 @@ import { callModel, mainModel, MissingToolOutputError, resolveClient, systemBloc
 import { hasUsableContent, parsePage, type PageInfo } from './page';
 import { buildExtractUserText, EXTRACT_SYSTEM, labelListBlock } from './prompts';
 import { EXTRACT_TOOL } from './schema';
+import { MAX_AUDIO_CLIPS, transcribeAudioClips } from './transcribe';
 import { defaultFetchUrl, findUrls, isMostlyUrl, normalizeUrl, platformOf, type Platform } from './url';
 import { emptyRecipeText, repairExtraction } from './validate';
-import type { ExtractContext, LabelLike } from './types';
+import type { AudioClip, ExtractContext, LabelLike } from './types';
 
 export const MAX_IMAGES = 12;
 /** API limit is 5 MB per image (base64). */
 export const MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024;
 /** All photos of one request together (Messages API request limit is 32 MB). */
 export const MAX_TOTAL_IMAGE_BASE64 = 20_000_000;
-export const MAX_SHARED_TEXT = 20_000;
+export const MAX_SHARED_TEXT = 40_000;
 /** Room for several recipes × 3–4 language versions. Stays below the SDK's non-streaming limit (~21k tokens). */
 export const EXTRACT_MAX_TOKENS = 20_000;
 export const MAX_NAME_HINT = 200;
@@ -77,7 +78,7 @@ function noContentWarning(platform: Platform | undefined): string {
   return 'No recipe could be found on this page. Try sharing a screenshot or pasting the recipe text instead.';
 }
 
-function notRecipe(source: RecipeSource, warnings: string[], imageUrl?: string | null): ExtractionResult {
+function notRecipe(source: RecipeSource, warnings: string[], imageUrl?: string | null, transcript?: string): ExtractionResult {
   return {
     originalLanguage: 'other',
     text: { original: emptyRecipeText() },
@@ -90,22 +91,51 @@ function notRecipe(source: RecipeSource, warnings: string[], imageUrl?: string |
     source,
     flags: [],
     imageUrl: imageUrl ?? null,
+    ...(transcript ? { transcript } : {}),
     isRecipe: false,
     warnings: [...new Set(warnings)],
   };
 }
 
 /**
- * Turn an import (URL / text / photos) into a structured, translated, labelled recipe.
- * One model call at most. Never throws for "no recipe" cases — only for API/infra errors.
+ * Turn an import (URL / text / photos / voice audio) into a structured, translated, labelled recipe.
+ * One extraction model call at most (plus audio transcription when audioPaths are provided).
+ * Never throws for "no recipe" cases — only for API/infra errors.
  */
 export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Promise<ExtractionResult> {
   const warnings: string[] = [];
   const labels = activeLabels(ctx.labels ?? []);
 
+  // ── Voice audio clips (recorded or uploaded voice notes) ──
+  const audioPaths = input.audioPaths ?? [];
+  let audioTranscript: string | undefined;
+  if (audioPaths.length) {
+    if (!ctx.loadAudio) throw new Error('Audio loading is not available in this context.');
+    if (audioPaths.length > MAX_AUDIO_CLIPS) warnings.push(`Only the first ${MAX_AUDIO_CLIPS} voice recordings were used.`);
+    const loadedClips: AudioClip[] = [];
+    for (const [i, path] of audioPaths.slice(0, MAX_AUDIO_CLIPS).entries()) {
+      try {
+        const clip = await ctx.loadAudio(path);
+        loadedClips.push({ ...clip, path });
+      } catch (e) {
+        warnings.push(`Voice clip ${i + 1} could not be read (${(e as Error).message || 'error'}).`);
+      }
+    }
+    if (!loadedClips.length) {
+      throw new Error(`None of the voice recordings could be read (${warnings.filter((w) => /^Voice clip/.test(w)).join(' ') || 'unknown error'}). Please try recording again.`);
+    }
+    const transcribe = ctx.transcribeAudio ?? ((clips, opts) => transcribeAudioClips(clips, opts));
+    const tr = await transcribe(loadedClips, { spokenLang: input.spokenLang });
+    if (tr.warnings?.length) warnings.push(...tr.warnings);
+    const cleaned = tr.transcript.trim().slice(0, MAX_SHARED_TEXT);
+    if (cleaned) audioTranscript = cleaned;
+  }
+
   // ── Resolve URL vs text ──
-  let sharedText = input.text?.trim() ? input.text.trim().slice(0, MAX_SHARED_TEXT) : undefined;
+  const combinedText = [audioTranscript, input.text?.trim()].filter(Boolean).join('\n\n');
+  let sharedText = combinedText ? combinedText.slice(0, MAX_SHARED_TEXT) : undefined;
   let rawUrl = input.url?.trim() || undefined;
+  const isSpoken = Boolean(input.spoken || audioPaths.length);
   // Short text shared together with a link ("Omas Linzer Torte 😍 <url>") is kept as a hint (title/context).
   let shareContext: string | undefined;
   const restOf = (t: string) => {
@@ -113,16 +143,18 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
     for (const u of findUrls(t)) r = r.split(u).join(' ');
     return r.replace(/\s+/g, ' ').trim() || undefined;
   };
-  if (!rawUrl && sharedText && isMostlyUrl(sharedText)) {
-    rawUrl = findUrls(sharedText)[0];
-    shareContext = restOf(sharedText);
-    sharedText = undefined;
-  } else if (rawUrl && sharedText && isMostlyUrl(sharedText) && normalizeUrl(findUrls(sharedText)[0]) === normalizeUrl(rawUrl)) {
-    shareContext = restOf(sharedText); // Android share often sends the same URL in both fields
-    sharedText = undefined;
-  } else if (rawUrl && sharedText && !findUrls(sharedText).length && sharedText.length <= 80) {
-    shareContext = sharedText; // url + a short note/title in separate fields
-    sharedText = undefined;
+  if (!isSpoken) {
+    if (!rawUrl && sharedText && isMostlyUrl(sharedText)) {
+      rawUrl = findUrls(sharedText)[0];
+      shareContext = restOf(sharedText);
+      sharedText = undefined;
+    } else if (rawUrl && sharedText && isMostlyUrl(sharedText) && normalizeUrl(findUrls(sharedText)[0]) === normalizeUrl(rawUrl)) {
+      shareContext = restOf(sharedText); // Android share often sends the same URL in both fields
+      sharedText = undefined;
+    } else if (rawUrl && sharedText && !findUrls(sharedText).length && sharedText.length <= 80) {
+      shareContext = sharedText; // url + a short note/title in separate fields
+      sharedText = undefined;
+    }
   }
   let url = rawUrl ? normalizeUrl(rawUrl) ?? undefined : undefined;
   if (rawUrl && !url) warnings.push('The shared link is not a valid web address.');
@@ -177,7 +209,7 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   }
 
   const baseSource: RecipeSource = {
-    type: url ? 'url' : imageBlocks.length || paths.length ? 'photo' : 'text',
+    type: url ? 'url' : imageBlocks.length || paths.length ? 'photo' : isSpoken ? 'manual' : 'text',
     ...(url ? { url } : {}),
   };
   const hintName = input.sourceName?.trim() || undefined;
@@ -188,8 +220,9 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   const imageUrl = page?.image && /^https?:\/\//.test(page.image) ? page.image : null;
 
   if (!pageUsable && !sharedText && imageBlocks.length === 0) {
-    if (!url && !warnings.length) warnings.push('Nothing to import — share a link, text or photos.');
-    return notRecipe(baseSource, warnings, imageUrl);
+    if (audioPaths.length) warnings.push('No clear speech could be heard in the recording. Please try again closer to the microphone.');
+    else if (!url && !warnings.length) warnings.push('Nothing to import — share a link, text, photos or a voice recording.');
+    return notRecipe(baseSource, warnings, imageUrl, audioTranscript);
   }
 
   // ── Model call ──
@@ -203,6 +236,8 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
     url,
     page: pageUsable ? page : undefined,
     sharedText,
+    spoken: isSpoken,
+    spokenLang: input.spokenLang,
     imageCount: imageBlocks.length,
     dialect: ctx.dialect,
   });
@@ -255,11 +290,13 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
     proposedLabels: m.proposedLabels,
     source,
     imageUrl,
+    ...(audioTranscript ? { transcript: audioTranscript } : {}),
     isRecipe: m.isRecipe,
     warnings: [...new Set([...warnings, ...m.warnings])],
   };
   if (!result.isRecipe && url && !sharedText && !imageBlocks.length) result.warnings.push(noContentWarning(platform));
   if (!result.isRecipe && imageBlocks.length && !url) result.warnings.push('No recipe could be recognised in the photos.');
+  if (!result.isRecipe && isSpoken && !url && !imageBlocks.length) result.warnings.push('No recipe could be recognised in the spoken recording.');
   result.warnings = [...new Set(result.warnings)].slice(0, 12);
   return result;
 }

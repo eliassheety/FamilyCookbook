@@ -5,5 +5,6 @@ export { assignLabels } from './labels';
 export { createAnthropicClient, DEFAULT_MODEL, DEFAULT_MODEL_FAST } from './client';
 export { normalizeUrl, findUrls, platformOf, defaultFetchUrl } from './url';
 export { parseRecipeJsonLd, parseIsoDuration, parseYield } from './jsonld';
-export type { AiClient, AiOptions, ExtractContext, LabelLike, UsageInfo } from './types';
+export type { AiClient, AiOptions, AudioClip, ExtractContext, LabelLike, UsageInfo } from './types';
 export { estimateNutritionFor, repairNutrition, ingredientLines } from './nutrition';
+export { transcribeAudioClips, normalizeAudioMediaType, MAX_AUDIO_CLIPS, MAX_AUDIO_BYTES, VOICE_NO_KEY_MESSAGE } from './transcribe';
