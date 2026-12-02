@@ -56,10 +56,10 @@ export default function VoiceImport({
   const [elapsed, setElapsed] = useState(0);
   const [clips, setClips] = useState<VoiceClip[]>([]);
   const [localErr, setLocalErr] = useState<string | null>(null);
+  const [confirmRestart, setConfirmRestart] = useState(false);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
   const elapsedRef = useRef(0);
   const clipsRef = useRef<VoiceClip[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -98,15 +98,29 @@ export default function VoiceImport({
     return () => {
       wantDictateRef.current = false;
       if (restartTimerRef.current) window.clearTimeout(restartTimerRef.current);
-      try {
-        recogRef.current?.abort();
-      } catch {
-        /* ignore */
+      const oldRecog = recogRef.current;
+      recogRef.current = null;
+      if (oldRecog) {
+        oldRecog.onresult = null;
+        oldRecog.onerror = null;
+        oldRecog.onend = null;
+        try {
+          oldRecog.abort();
+        } catch {
+          /* ignore */
+        }
       }
-      try {
-        if (recorderRef.current && recorderRef.current.state !== 'inactive') recorderRef.current.stop();
-      } catch {
-        /* ignore */
+      const oldRec = recorderRef.current;
+      recorderRef.current = null;
+      if (oldRec) {
+        oldRec.ondataavailable = null;
+        oldRec.onstop = null;
+        oldRec.onerror = null;
+        try {
+          if (oldRec.state !== 'inactive') oldRec.stop();
+        } catch {
+          /* ignore */
+        }
       }
       streamRef.current?.getTracks().forEach((tr) => tr.stop());
       for (const c of clipsRef.current) URL.revokeObjectURL(c.url);
@@ -124,29 +138,23 @@ export default function VoiceImport({
     setClips([]);
   }
 
-  function abortActiveRecorder(keepStream: boolean) {
-    const old = recorderRef.current;
-    recorderRef.current = null;
-    chunksRef.current = [];
-    if (old) {
-      old.ondataavailable = null;
-      old.onstop = null;
-      old.onerror = null;
-      if (old.state !== 'inactive') {
-        try {
-          old.stop();
-        } catch {
-          /* ignore */
-        }
+  function detachRecorder(rec: MediaRecorder | null) {
+    if (!rec) return;
+    rec.ondataavailable = null;
+    rec.onstop = null;
+    rec.onerror = null;
+    if (rec.state !== 'inactive') {
+      try {
+        rec.stop();
+      } catch {
+        /* ignore */
       }
     }
-    if (!keepStream) stopTracks();
   }
 
-  function flushChunks(finalMime: string) {
-    if (!chunksRef.current.length) return;
-    const blob = new Blob(chunksRef.current, { type: finalMime });
-    chunksRef.current = [];
+  function flushChunks(chunks: Blob[], finalMime: string) {
+    if (!chunks.length) return;
+    const blob = new Blob(chunks, { type: finalMime });
     if (blob.size > 0) {
       const url = URL.createObjectURL(blob);
       const secs = Math.max(1, elapsedRef.current);
@@ -154,33 +162,31 @@ export default function VoiceImport({
     }
   }
 
-  async function startRecording(opts?: { reuseStream?: MediaStream; ignoreClipLimit?: boolean }) {
+  async function startRecording(opts?: { reuseStream?: MediaStream; ignoreClipLimit?: boolean; onStarted?: () => void }): Promise<boolean> {
     if (!opts?.ignoreClipLimit && clips.length >= MAX_VOICE_CLIPS) {
       setLocalErr(t('voice.tooManyClips', { max: MAX_VOICE_CLIPS }));
-      return;
+      return false;
     }
     setLocalErr(null);
+    let acquiredStream: MediaStream | null = null;
     try {
-      const stream = opts?.reuseStream ?? (await navigator.mediaDevices.getUserMedia({ audio: true }));
-      streamRef.current = stream;
+      const stream = opts?.reuseStream ?? (acquiredStream = await navigator.mediaDevices.getUserMedia({ audio: true }));
       const mimeType = pickRecorderMime();
       const recOpts: MediaRecorderOptions = { audioBitsPerSecond: VOICE_BITRATE };
       if (mimeType) recOpts.mimeType = mimeType;
       const rec = new MediaRecorder(stream, recOpts);
-      chunksRef.current = [];
-      elapsedRef.current = 0;
-      setElapsed(0);
+      const recChunks: Blob[] = [];
 
       rec.ondataavailable = (ev) => {
         if (recorderRef.current !== rec) return;
-        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+        if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
       };
       rec.onstop = () => {
         if (recorderRef.current !== rec) return;
         stopTracks();
         recorderRef.current = null;
         setRecState('idle');
-        flushChunks(rec.mimeType || mimeType || 'audio/webm');
+        flushChunks(recChunks, rec.mimeType || mimeType || 'audio/webm');
       };
       rec.onerror = () => {
         if (recorderRef.current !== rec) return;
@@ -188,33 +194,57 @@ export default function VoiceImport({
         recorderRef.current = null;
         setRecState('idle');
         // Salvage anything already spoken before the OS/browser error occurred.
-        flushChunks(rec.mimeType || mimeType || 'audio/webm');
+        flushChunks(recChunks, rec.mimeType || mimeType || 'audio/webm');
         setLocalErr(t('voice.micError'));
       };
 
-      recorderRef.current = rec;
+      // Start the new recorder BEFORE discarding any previous recording or clips.
       // Flush audio chunks every second so phone interruptions never lose what was already said.
       rec.start(1000);
+
+      const prevRec = recorderRef.current;
+      const prevStream = streamRef.current;
+      recorderRef.current = rec;
+      streamRef.current = stream;
+      detachRecorder(prevRec);
+      if (prevStream && prevStream !== stream) prevStream.getTracks().forEach((tr) => tr.stop());
+
+      opts?.onStarted?.();
+      elapsedRef.current = 0;
+      setElapsed(0);
+      setConfirmRestart(false);
       setRecState('recording');
+      return true;
     } catch {
-      stopTracks();
-      setRecState('idle');
+      acquiredStream?.getTracks().forEach((tr) => tr.stop());
+      setConfirmRestart(false);
       setLocalErr(t('voice.micDenied'));
+      return false;
     }
   }
 
-  async function restartRecording() {
-    clearAllClips();
+  async function runRestartRecording() {
     const s = streamRef.current;
     const tracks = s && typeof s.getTracks === 'function' ? s.getTracks() : [];
     const liveStream = s && tracks.length > 0 && tracks.every((tr) => tr.readyState !== 'ended') ? s : null;
-    abortActiveRecorder(!!liveStream);
-    elapsedRef.current = 0;
-    setElapsed(0);
-    await startRecording({ reuseStream: liveStream ?? undefined, ignoreClipLimit: true });
+    // Only clear existing clips once the new recording has actually started.
+    await startRecording({
+      reuseStream: liveStream ?? undefined,
+      ignoreClipLimit: true,
+      onStarted: clearAllClips,
+    });
+  }
+
+  function requestRestartRecording() {
+    if (clips.length > 0 || elapsedRef.current >= 10) {
+      setConfirmRestart(true);
+      return;
+    }
+    void runRestartRecording();
   }
 
   function pauseOrResume() {
+    setConfirmRestart(false);
     const rec = recorderRef.current;
     if (!rec) return;
     try {
@@ -232,6 +262,7 @@ export default function VoiceImport({
   }
 
   function stopRecording() {
+    setConfirmRestart(false);
     const rec = recorderRef.current;
     if (rec && rec.state !== 'inactive') {
       try {
@@ -244,6 +275,7 @@ export default function VoiceImport({
   }
 
   function removeClip(id: string) {
+    setConfirmRestart(false);
     setClips((prev) => {
       const target = prev.find((c) => c.id === id);
       if (target) URL.revokeObjectURL(target.url);
@@ -253,6 +285,7 @@ export default function VoiceImport({
 
   function onPickAudioFiles(files: FileList | null) {
     if (!files?.length) return;
+    setConfirmRestart(false);
     setLocalErr(null);
     const added: VoiceClip[] = [];
     for (const file of Array.from(files)) {
@@ -280,12 +313,32 @@ export default function VoiceImport({
   }
 
   // ── Live browser speech recognition (auto-restarts across long pauses) ──
+  function abortActiveRecognition() {
+    if (restartTimerRef.current) {
+      window.clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
+    const old = recogRef.current;
+    recogRef.current = null;
+    if (old) {
+      old.onresult = null;
+      old.onerror = null;
+      old.onend = null;
+      try {
+        old.abort();
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   function startDictation() {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setLocalErr(t('voice.dictateUnsupported'));
       return;
     }
+    setConfirmRestart(false);
     setLocalErr(null);
     wantDictateRef.current = true;
     setDictating(true);
@@ -294,11 +347,14 @@ export default function VoiceImport({
 
   function launchRecognition(Ctor: new () => SpeechRecognitionLike, lang: Lang) {
     if (!wantDictateRef.current) return;
+    // Neutralize any previous recognizer before starting a new one so stale onresult/onend never leak.
+    abortActiveRecognition();
     const r = new Ctor();
     r.lang = speechLocaleFor(lang);
     r.continuous = true;
     r.interimResults = true;
     r.onresult = (ev) => {
+      if (recogRef.current !== r) return;
       let finals = '';
       let partial = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -313,6 +369,7 @@ export default function VoiceImport({
       setInterim(partial.trim());
     };
     r.onerror = (ev) => {
+      if (recogRef.current !== r) return;
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
         wantDictateRef.current = false;
         setDictating(false);
@@ -322,6 +379,8 @@ export default function VoiceImport({
       // 'no-speech' / 'aborted' / 'network' during a kitchen pause → onend restarts cleanly.
     };
     r.onend = () => {
+      if (recogRef.current !== r) return;
+      recogRef.current = null;
       setInterim('');
       if (wantDictateRef.current) {
         restartTimerRef.current = window.setTimeout(() => launchRecognition(Ctor, lang), 180);
@@ -333,43 +392,58 @@ export default function VoiceImport({
     try {
       r.start();
     } catch {
+      if (recogRef.current === r) recogRef.current = null;
       wantDictateRef.current = false;
       setDictating(false);
     }
   }
 
   function stopDictation() {
+    setConfirmRestart(false);
     wantDictateRef.current = false;
-    if (restartTimerRef.current) {
-      window.clearTimeout(restartTimerRef.current);
-      restartTimerRef.current = null;
-    }
-    try {
-      recogRef.current?.stop();
-    } catch {
-      /* ignore */
-    }
+    abortActiveRecognition();
     setDictating(false);
     setInterim('');
   }
 
-  function restartDictation() {
-    stopDictation();
+  function runRestartDictation() {
+    setConfirmRestart(false);
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setLocalErr(t('voice.dictateUnsupported'));
+      return;
+    }
+    wantDictateRef.current = false;
+    abortActiveRecognition();
     setTranscript('');
     setInterim('');
-    startDictation();
+    setLocalErr(null);
+    wantDictateRef.current = true;
+    setDictating(true);
+    launchRecognition(Ctor, spokenLang);
+  }
+
+  function requestRestartDictation() {
+    const combined = [transcript.trim(), interim.trim()].filter(Boolean).join(' ').trim();
+    if (combined.length >= 20) {
+      setConfirmRestart(true);
+      return;
+    }
+    runRestartDictation();
   }
 
   function switchMode(next: 'record' | 'dictate') {
     if (next === mode) return;
     stopRecording();
     stopDictation();
+    setConfirmRestart(false);
     setLocalErr(null);
     setMode(next);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setConfirmRestart(false);
     setLocalErr(null);
     if (mode === 'record') {
       if (recState !== 'idle') {
@@ -396,6 +470,21 @@ export default function VoiceImport({
   const shownErr = localErr || err;
   const canSubmit = mode === 'record' ? recState === 'idle' && clips.length > 0 : Boolean(transcript.trim() || interim.trim());
 
+  const renderRestartConfirm = (onConfirm: () => void, messageKey: 'voice.restartConfirm' | 'voice.restartDictateConfirm') => (
+    <div className="voice-confirm" role="alertdialog" aria-label={t(messageKey)}>
+      <p>{t(messageKey)}</p>
+      <div className="voice-confirm-actions">
+        <button type="button" className="btn btn-soft danger" onClick={onConfirm}>
+          <Icon name="refresh" />
+          <span>{t('voice.restartYes')}</span>
+        </button>
+        <button type="button" className="btn btn-soft" onClick={() => setConfirmRestart(false)}>
+          {t('voice.restartKeep')}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <form className="panel stack voice-panel" onSubmit={(e) => void handleSubmit(e)}>
       <div className="voice-intro">
@@ -417,7 +506,6 @@ export default function VoiceImport({
               onClick={() => {
                 setSpokenLang(l);
                 if (dictating) {
-                  stopDictation();
                   const Ctor = getSpeechRecognitionCtor();
                   if (Ctor) {
                     wantDictateRef.current = true;
@@ -450,10 +538,14 @@ export default function VoiceImport({
               )}
 
               {canRecord && clips.length > 0 && (
-                <button type="button" className="btn btn-soft voice-restart-btn" onClick={() => void restartRecording()}>
-                  <Icon name="refresh" />
-                  <span>{t('voice.restart')}</span>
-                </button>
+                confirmRestart ? (
+                  renderRestartConfirm(() => void runRestartRecording(), 'voice.restartConfirm')
+                ) : (
+                  <button type="button" className="btn btn-soft voice-restart-btn" onClick={requestRestartRecording}>
+                    <Icon name="refresh" />
+                    <span>{t('voice.restart')}</span>
+                  </button>
+                )
               )}
 
               <div className="voice-upload-row">
@@ -498,10 +590,14 @@ export default function VoiceImport({
                   <span>{t('voice.stop')}</span>
                 </button>
               </div>
-              <button type="button" className="btn btn-link voice-restart-btn" onClick={() => void restartRecording()}>
-                <Icon name="refresh" />
-                <span>{t('voice.restart')}</span>
-              </button>
+              {confirmRestart ? (
+                renderRestartConfirm(() => void runRestartRecording(), 'voice.restartConfirm')
+              ) : (
+                <button type="button" className="btn btn-link voice-restart-btn" onClick={requestRestartRecording}>
+                  <Icon name="refresh" />
+                  <span>{t('voice.restart')}</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -554,10 +650,14 @@ export default function VoiceImport({
             </div>
           )}
           {canDictate && (dictating || transcript.trim() || interim.trim()) && (
-            <button type="button" className="btn btn-link voice-restart-btn" onClick={restartDictation}>
-              <Icon name="refresh" />
-              <span>{t('voice.restart')}</span>
-            </button>
+            confirmRestart ? (
+              renderRestartConfirm(runRestartDictation, 'voice.restartDictateConfirm')
+            ) : (
+              <button type="button" className="btn btn-link voice-restart-btn" onClick={requestRestartDictation}>
+                <Icon name="refresh" />
+                <span>{t('voice.restart')}</span>
+              </button>
+            )
           )}
           {dictating && (
             <p className="voice-live-pill" role="status" aria-live="polite">
