@@ -50,39 +50,3 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # Opt-in live Gemini audio smoke test & model comparison (only runs when commit message contains [smoke-voice]).
-  voice-smoke:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[smoke-voice]')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - name: Synthesize Lebanese Arabic & Austrian German recipe voice clips
-        run: |
-          python3 -m pip install -q edge-tts gTTS
-          python3 - <<'PY'
-          import asyncio, edge_tts
-          from gtts import gTTS
-
-          AR_TEXT = "أمم لحظة خلّيني شوف الغاز… إيه، للمجدرة حطّي كبايتين عدس، لا لا كباية ونص عدس، مع كباية رز، وملعقتين زيت زيتون، وبصل مقلي منيح، ورشّة كمّون وملح، آه ونسيت قلّك مع شوية بقدونس وبندورة عالجنب."
-          DE_TEXT = "Also für die Topfenpalatschinken nimmst du, warte kurz… zweihundert, nein zweihundertfünfzig Gramm Topfen, zwei Eier, einen Becher Schlagobers und zwei Esslöffel Staubzucker. Ach ja, eine Prise Salz nicht vergessen!"
-
-          async def synth():
-              try:
-                  await edge_tts.Communicate(AR_TEXT, "ar-LB-LaylaNeural").save("/tmp/ar-lb.mp3")
-                  await edge_tts.Communicate(DE_TEXT, "de-AT-IngridNeural").save("/tmp/de-at.mp3")
-                  print("Generated with edge-tts (ar-LB-LaylaNeural + de-AT-IngridNeural)")
-              except Exception as e:
-                  print("edge-tts failed, falling back to gTTS:", e)
-                  gTTS(AR_TEXT, lang="ar").save("/tmp/ar-lb.mp3")
-                  gTTS(DE_TEXT, lang="de").save("/tmp/de-at.mp3")
-
-          asyncio.run(synth())
-          PY
-      - name: Run live Gemini transcription comparison (3.8-flash vs 3.5-transcribe)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: node functions/scripts/smoke-voice.mjs --ar /tmp/ar-lb.mp3 --de /tmp/de-at.mp3 --models gemini-3.8-flash,gemini-3.5-transcribe
-
