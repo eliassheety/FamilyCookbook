@@ -126,6 +126,23 @@ describe('transcribeAudioClips', () => {
     expect(calls).toBe(1);
   });
 
+  it('surfaces a clear billing error on HTTP 402 without retrying', async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { message: 'credits depleted' } }), { status: 402 });
+    }) as unknown as typeof fetch;
+
+    await expect(
+      transcribeAudioClips([{ data: Buffer.from([1, 2]), mediaType: 'audio/webm' }], {
+        apiKey: 'k',
+        fetchImpl,
+        sleep: async () => undefined,
+      }),
+    ).rejects.toThrow(/HTTP 402.*AI Studio/);
+    expect(calls).toBe(1);
+  });
+
   it('omits deprecated temperature on 3.8-flash and parses audioTranscription parts / skips thought parts', async () => {
     let capturedBody = '';
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {

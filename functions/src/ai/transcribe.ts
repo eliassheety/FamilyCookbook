@@ -163,6 +163,11 @@ async function callGeminiOnce(
           `Voice transcription model "${opts.model}" is no longer available (HTTP 404) — an admin needs to update GEMINI_MODEL in deploy settings.`,
         );
       }
+      if (res.status === 402) {
+        throw new Error(
+          'Voice transcription credits are depleted (HTTP 402) — an admin needs to top up Gemini API billing in Google AI Studio.',
+        );
+      }
       if (!res.ok) {
         throw new Error(`Gemini transcription failed (${res.status}): ${json.error?.message || res.statusText}`);
       }
@@ -170,7 +175,7 @@ async function callGeminiOnce(
     } catch (e) {
       lastErr = e;
       const msg = e instanceof Error ? e.message : '';
-      if (attempt < 2 && !/HTTP 404|Gemini transcription failed \(4\d\d\)/.test(msg)) {
+      if (attempt < 2 && !/HTTP 404|HTTP 402|Gemini transcription failed \(4\d\d\)/.test(msg)) {
         await opts.sleep(700 * 2 ** attempt);
         continue;
       }
