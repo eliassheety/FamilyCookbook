@@ -124,7 +124,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
     };
 
     if (fullSyncReady) startFullSync();
-    else fullSyncTimer = setTimeout(() => setFullSyncReady(true), 600);
+    else fullSyncTimer = setTimeout(() => setFullSyncReady(true), 2200);
 
     return () => {
       if (secondaryTimer) clearTimeout(secondaryTimer);
