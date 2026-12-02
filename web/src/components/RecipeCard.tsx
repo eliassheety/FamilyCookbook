@@ -25,9 +25,18 @@ export function useAddedAgo() {
 }
 
 /** Photo, or – for handwritten / photo-less recipes – a painted dish chosen from labels and title. */
-export function RecipeThumb({ recipe, priority = false }: { recipe: RecipeDoc; /** Above the fold: load right away (LCP). */ priority?: boolean }) {
+export function RecipeThumb({
+  recipe,
+  priority = false,
+  lcpKey,
+}: {
+  recipe: RecipeDoc;
+  /** Above the fold: load right away (LCP). */
+  priority?: boolean;
+  lcpKey?: string;
+}) {
   const img = cardImagePath(recipe); // small thumb.jpg when available; the recipe page hero keeps mainImage
-  if (img) return priority ? <StorageImage path={img} alt="" loading="eager" fetchPriority="high" /> : <StorageImage path={img} alt="" />;
+  if (img) return priority ? <StorageImage path={img} alt="" loading="eager" fetchPriority="high" lcpKey={lcpKey} /> : <StorageImage path={img} alt="" />;
   // every known title (original + translations) – "Hummus", "حمص" and "Hummus with tahini" all count
   const titles = Object.values(recipe.text).map((t) => t?.title ?? '').join(' ');
   const { dish, tone } = dishFor(recipe.labels, titles);
@@ -40,6 +49,7 @@ export function RecipeCard({
   unseen = false,
   addedBy,
   priority = false,
+  lcpKey,
 }: {
   recipe: RecipeDoc;
   layout?: CardLayout;
@@ -47,6 +57,7 @@ export function RecipeCard({
   addedBy?: string;
   /** First cards on screen: photo loads eagerly with high priority. */
   priority?: boolean;
+  lcpKey?: string;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
@@ -61,7 +72,7 @@ export function RecipeCard({
   return (
     <Link to={`/r/${recipe.id}`} className={`recipe-card layout-${layout}${unseen ? ' is-unseen' : ''}`}>
       <div className="recipe-card-img">
-        <RecipeThumb recipe={recipe} priority={priority} />
+        <RecipeThumb recipe={recipe} priority={priority} lcpKey={lcpKey} />
         {unseen && <span className="badge-new">{t('home.newBadge')}</span>}
         {recipe.visibility === 'private' && (
           <span className="badge-private">

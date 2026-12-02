@@ -10,6 +10,26 @@ import App from './App';
 
 initInstallPrompt();
 
+// Returning members: start fetching the likely LCP image in parallel with Firebase init so it is
+// already warm in the HTTP cache by the time Firestore renders the first card or recipe hero.
+try {
+  if (localStorage.getItem('fkb.member')) {
+    const path = window.location.pathname;
+    const key = path === '/' ? 'fkb.lcpHome' : /^\/r\/([^/]+)$/.test(path) ? `fkb.lcp:${path.slice(3)}` : null;
+    const url = key ? localStorage.getItem(key) : null;
+    if (url && /^https?:/.test(url)) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.href = url;
+      link.setAttribute('fetchpriority', 'high');
+      document.head.appendChild(link);
+    }
+  }
+} catch {
+  /* ignore storage errors */
+}
+
 const root = createRoot(document.getElementById('root')!);
 
 async function start() {
@@ -28,7 +48,10 @@ async function start() {
       <App />
     </StrictMode>,
   );
-  void setupPwaUpdates();
+  // Register the service worker after initial render & load so workbox-window doesn't compete with LCP/TBT.
+  const startPwa = () => setTimeout(() => void setupPwaUpdates(), 2500);
+  if (document.readyState === 'complete') startPwa();
+  else window.addEventListener('load', startPwa, { once: true });
 }
 
 void start();

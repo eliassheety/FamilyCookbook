@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import type { Member, UserProfile } from '@shared/types';
 import { db } from '../firebase';
@@ -10,6 +11,7 @@ interface CookbookData {
   recipesLoaded: boolean;
   recipeById: Map<string, RecipeDoc>;
   labels: LabelDoc[];
+  labelsLoaded: boolean;
   labelById: Map<string, LabelDoc>;
   people: Person[];
   personByUid: Map<string, Person>;
@@ -24,63 +26,112 @@ const Ctx = createContext<CookbookData | null>(null);
 
 export function CookbookProvider({ children }: { children: ReactNode }) {
   const { user } = useMemberSession();
+  const { pathname } = useLocation();
+  const isSingleRecipeEntry = /^\/r\/[^/]+$/.test(pathname);
   const [recipes, setRecipes] = useState<RecipeDoc[]>([]);
   const [recipesLoaded, setLoaded] = useState(false);
   const [labels, setLabels] = useState<LabelDoc[]>([]);
+  const [labelsLoaded, setLabelsLoaded] = useState(false);
   const [members, setMembers] = useState<(Member & { id: string })[]>([]);
   const [users, setUsers] = useState<Map<string, UserProfile>>(new Map());
   const [favoriteIds, setFavs] = useState<Set<string>>(new Set());
   const [openDrafts, setDrafts] = useState<DraftDoc[]>([]);
   const [draftsLoaded, setDraftsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // When landing directly on /r/:id, let the single-recipe fetch + hero image run uncontested first.
+  const [fullSyncReady, setFullSyncReady] = useState(!isSingleRecipeEntry);
+  const secondaryStarted = useRef(false);
 
   useEffect(() => {
+    if (!fullSyncReady && !isSingleRecipeEntry) setFullSyncReady(true);
+  }, [fullSyncReady, isSingleRecipeEntry]);
+
+  // Subscribe in one batch when fullSyncReady (Home) so Firestore multiplexes all core targets in a single Listen round-trip.
+  // On direct /r/:id entry, subscribe only to tiny labels + favorites first, then start the full cookbook after 600 ms.
+  useEffect(() => {
     const onErr = (e: Error) => setError(e.message);
-    // Two queries (security rules only allow provably safe lists): all family recipes + all of my own
-    // (incl. my private "try first" recipes and recipes from before the visibility field existed). Merged by id.
-    const parts: { family: RecipeDoc[] | null; mine: RecipeDoc[] | null } = { family: null, mine: null };
-    const merge = () => {
-      if (!parts.family || !parts.mine) return;
-      const byId = new Map<string, RecipeDoc>();
-      for (const r of parts.family) byId.set(r.id, r);
-      for (const r of parts.mine) byId.set(r.id, r);
-      setRecipes([...byId.values()]);
-      setLoaded(true);
-    };
-    const recipeListener = (key: keyof typeof parts) =>
+    const unsubs: (() => void)[] = [
       onSnapshot(
-        key === 'family' ? query(collection(db, 'recipes'), where('visibility', '==', 'family')) : query(collection(db, 'recipes'), where('addedBy', '==', user.uid)),
+        collection(db, 'labels'),
         (s) => {
-          parts[key] = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RecipeDoc, 'id'>) }));
-          merge();
+          setLabels(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LabelDoc, 'id'>) })));
+          setLabelsLoaded(true);
         },
         (e) => {
           onErr(e);
-          parts[key] = parts[key] ?? [];
-          merge();
-        },
-      );
-    const unsubs = [
-      recipeListener('family'),
-      recipeListener('mine'),
-      onSnapshot(collection(db, 'labels'), (s) => setLabels(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LabelDoc, 'id'>) }))), onErr),
-      onSnapshot(collection(db, 'members'), (s) => setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Member) }))), onErr),
-      onSnapshot(collection(db, 'users'), (s) => setUsers(new Map(s.docs.map((d) => [d.id, d.data() as UserProfile]))), onErr),
-      onSnapshot(collection(db, 'users', user.uid, 'favorites'), (s) => setFavs(new Set(s.docs.map((d) => d.id))), onErr),
-      onSnapshot(
-        query(collection(db, 'drafts'), where('ownerUid', '==', user.uid), where('status', 'in', ['processing', 'ready', 'failed'])),
-        (s) => {
-          setDrafts(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DraftDoc, 'id'>) })));
-          setDraftsLoaded(true);
-        },
-        (e) => {
-          onErr(e);
-          setDraftsLoaded(true);
+          setLabelsLoaded(true);
         },
       ),
+      onSnapshot(collection(db, 'users', user.uid, 'favorites'), (s) => setFavs(new Set(s.docs.map((d) => d.id))), onErr),
     ];
-    return () => unsubs.forEach((u) => u());
-  }, [user.uid]);
+    let secondaryTimer: ReturnType<typeof setTimeout> | null = null;
+    let fullSyncTimer: ReturnType<typeof setTimeout> | null = null;
+    let fullStarted = false;
+    secondaryStarted.current = false;
+
+    const startSecondary = () => {
+      if (secondaryStarted.current) return;
+      secondaryStarted.current = true;
+      unsubs.push(
+        onSnapshot(collection(db, 'members'), (s) => setMembers(s.docs.map((d) => ({ id: d.id, ...(d.data() as Member) }))), onErr),
+        onSnapshot(collection(db, 'users'), (s) => setUsers(new Map(s.docs.map((d) => [d.id, d.data() as UserProfile]))), onErr),
+      );
+    };
+
+    const startFullSync = () => {
+      if (fullStarted) return;
+      fullStarted = true;
+      // Two queries (security rules only allow provably safe lists): all family recipes + all of my own
+      // (incl. my private "try first" recipes and recipes from before the visibility field existed). Merged by id.
+      const parts: { family: RecipeDoc[] | null; mine: RecipeDoc[] | null } = { family: null, mine: null };
+      const merge = () => {
+        if (!parts.family || !parts.mine) return;
+        const byId = new Map<string, RecipeDoc>();
+        for (const r of parts.family) byId.set(r.id, r);
+        for (const r of parts.mine) byId.set(r.id, r);
+        setRecipes([...byId.values()]);
+        setLoaded(true);
+        if (!secondaryStarted.current && !secondaryTimer) secondaryTimer = setTimeout(startSecondary, 250);
+      };
+      const recipeListener = (key: keyof typeof parts) =>
+        onSnapshot(
+          key === 'family' ? query(collection(db, 'recipes'), where('visibility', '==', 'family')) : query(collection(db, 'recipes'), where('addedBy', '==', user.uid)),
+          (s) => {
+            parts[key] = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RecipeDoc, 'id'>) }));
+            merge();
+          },
+          (e) => {
+            onErr(e);
+            parts[key] = parts[key] ?? [];
+            merge();
+          },
+        );
+      unsubs.push(
+        recipeListener('family'),
+        recipeListener('mine'),
+        onSnapshot(
+          query(collection(db, 'drafts'), where('ownerUid', '==', user.uid), where('status', 'in', ['processing', 'ready', 'failed'])),
+          (s) => {
+            setDrafts(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DraftDoc, 'id'>) })));
+            setDraftsLoaded(true);
+          },
+          (e) => {
+            onErr(e);
+            setDraftsLoaded(true);
+          },
+        ),
+      );
+    };
+
+    if (fullSyncReady) startFullSync();
+    else fullSyncTimer = setTimeout(() => setFullSyncReady(true), 600);
+
+    return () => {
+      if (secondaryTimer) clearTimeout(secondaryTimer);
+      if (fullSyncTimer) clearTimeout(fullSyncTimer);
+      unsubs.forEach((u) => u());
+    };
+  }, [user.uid, fullSyncReady]);
 
   const value = useMemo<CookbookData>(() => {
     // People = members joined with their user profiles (matched by uid or email).
@@ -99,6 +150,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
       recipesLoaded,
       recipeById: new Map(recipes.map((r) => [r.id, r])),
       labels,
+      labelsLoaded,
       labelById: new Map(labels.map((l) => [l.id, l])),
       people,
       personByUid: new Map(people.map((p) => [p.uid, p])),
@@ -107,7 +159,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
       draftsLoaded,
       error,
     };
-  }, [recipes, recipesLoaded, labels, members, users, favoriteIds, openDrafts, draftsLoaded, error]);
+  }, [recipes, recipesLoaded, labels, labelsLoaded, members, users, favoriteIds, openDrafts, draftsLoaded, error]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

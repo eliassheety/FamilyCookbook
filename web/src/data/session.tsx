@@ -63,13 +63,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setStatus('signedOut');
         return;
       }
-      setStatus('loading');
       const key = emailKey(u.email);
+      // Returning members: start loading the cookbook immediately instead of blocking on a
+      // sequential members/{email} round-trip. Firestore security rules still enforce the whitelist
+      // server-side, and the live listener below revokes access at once if membership was removed.
+      let optimistic = false;
+      try {
+        const raw = localStorage.getItem(MEMBER_CACHE);
+        const parsed = raw ? (JSON.parse(raw) as { key?: string; role?: Member['role'] }) : null;
+        if (parsed?.key === key && (parsed.role === 'admin' || parsed.role === 'member')) {
+          setMember({ email: key, role: parsed.role, addedAt: new Date() });
+          setStatus('member');
+          unsubProfile = watchProfile(u, setProfile);
+          optimistic = true;
+        }
+      } catch {
+        /* ignore corrupt cache */
+      }
+      if (!optimistic) setStatus('loading');
       unsubMember = onSnapshot(
         doc(db, 'members', key),
         (snap) => {
           if (!snap.exists()) {
             localStorage.removeItem(MEMBER_CACHE);
+            setMember(null);
             setStatus('noAccess');
             return;
           }
@@ -86,7 +103,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             setMember({ email: key, role: JSON.parse(cached).role, addedAt: new Date() });
             setStatus('member');
             if (!unsubProfile) unsubProfile = watchProfile(u, setProfile);
-          } else setStatus('noAccess');
+          } else {
+            localStorage.removeItem(MEMBER_CACHE);
+            setMember(null);
+            setStatus('noAccess');
+          }
         },
       );
     });

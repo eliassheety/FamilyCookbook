@@ -18,7 +18,19 @@ export function useLineClamp(ref: RefObject<HTMLElement | null>, total: number, 
     }
     const el = ref.current;
     if (!el || visible === 0) return;
-    if (countLines([...el.children].map((k) => (k as HTMLElement).offsetTop)) > maxLines) setState({ key, visible: visible - 1 });
+    const tops = [...el.children].map((k) => (k as HTMLElement).offsetTop);
+    if (countLines(tops) <= maxLines) return;
+    // Jump directly to how many optional items (children 1..visible) sit on the first `maxLines` rows
+    // instead of decrementing by 1 per render (avoids 4–5 forced reflows on initial paint).
+    const rows: number[] = [];
+    let fit = 0;
+    for (let i = 0; i < tops.length; i++) {
+      const top = tops[i];
+      if (!rows.some((r) => Math.abs(r - top) <= 12)) rows.push(top);
+      if (rows.length > maxLines) break;
+      if (i > 0 && i <= visible) fit++;
+    }
+    setState({ key, visible: Math.min(fit, visible - 1) });
   });
 
   useLayoutEffect(() => {

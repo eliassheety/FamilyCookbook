@@ -33,6 +33,7 @@ async function writeFullBleed(size, innerScale, name) {
   console.log('wrote', name);
 }
 
+await writeRounded(48, 'favicon.png');
 await writeRounded(192, 'icon-192.png');
 await writeRounded(512, 'icon-512.png');
 await writeFullBleed(512, 0.86, 'maskable-512.png');
