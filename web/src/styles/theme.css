@@ -239,6 +239,10 @@ textarea {
   line-height: 1.45;
   padding-inline: 11px;
 }
+/* Avoid downloading the 92 KB Arabic body webfont on DE/EN pages just for the "عربي / العربية" switcher label. */
+:root:not([lang='ar']) .lang-switch button[lang='ar'] {
+  font-family: system-ui, -apple-system, sans-serif;
+}
 .recipe-lang {
   margin-inline-start: auto;
 }

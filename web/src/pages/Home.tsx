@@ -166,7 +166,7 @@ export default function Home() {
         </Link>
       )}
 
-      <InstallBanner />
+      {draftsLoaded && <InstallBanner />}
 
       {error && !recipes.length ? (
         <ErrorState message={error} onRetry={() => location.reload()} />
