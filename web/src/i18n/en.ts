@@ -111,6 +111,10 @@ const en = {
     recipes_one: '{{count}} recipe', recipes_other: '{{count}} recipes', share: 'Share', sharedWith: 'Shared with', by: 'by {{name}}',
     addRecipes: 'Add recipes', emptyCollection: 'Nothing in here yet.', deleteConfirm: 'Delete this cookbook? The recipes stay in the family cookbook.',
     pick: 'Add to cookbook', added: 'Added to {{name}}', notFound: 'This cookbook doesn’t exist or isn’t shared with you.',
+    privateTitle: 'Private recipes', onlyYou: 'Only you',
+    privateBanner: 'Only you can see these recipes – not even admins. Every private recipe appears here automatically.',
+    addPrivate: 'Add private recipe', privateEmpty: 'No private recipes yet',
+    privateEmptyBody: 'Save a recipe as “Just for me” to try it out here before sharing it with the family.',
   },
   settings: {
     title: 'Settings', language: 'Language', account: 'Account', signedInAs: 'Signed in as {{email}}', role: { admin: 'Admin', member: 'Member' },

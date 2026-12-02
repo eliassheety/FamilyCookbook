@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
 import type { Lang } from '@shared/types';
 import { db } from '../firebase';
 import { useMemberSession } from '../data/session';
 import { useCookbook } from '../data/cookbook';
+import { PRIVATE_COLLECTION_ID, privateRecipesOf } from '../data/collections';
 import { setCollectionMembership } from '../data/api';
 import type { CollectionDoc } from '../data/types';
 import { filterRecipes } from '../lib/filter';
@@ -19,10 +20,11 @@ import { useToast } from '../components/Toast';
 
 export default function CollectionView() {
   const { id = '' } = useParams();
+  const isPrivateBook = id === PRIVATE_COLLECTION_ID;
   const { t, i18n } = useTranslation();
   const lang = i18n.language as Lang;
   const { user } = useMemberSession();
-  const { recipes, recipeById, people } = useCookbook();
+  const { recipes, recipesLoaded, recipeById, people } = useCookbook();
   const nav = useNavigate();
   const toast = useToast();
   const [c, setC] = useState<CollectionDoc | null | undefined>(undefined);
@@ -30,8 +32,41 @@ export default function CollectionView() {
   const [q, setQ] = useState('');
   const [name, setName] = useState('');
 
-  useEffect(() => onSnapshot(doc(db, 'collections', id), (s) => setC(s.exists() ? ({ id: s.id, ...s.data() } as CollectionDoc) : null), () => setC(null)), [id]);
-  const candidates = useMemo(() => filterRecipes(recipes, { query: q, labels: [] }).slice(0, 60), [recipes, q]);
+  useEffect(() => {
+    if (isPrivateBook) return;
+    return onSnapshot(doc(db, 'collections', id), (s) => setC(s.exists() ? ({ id: s.id, ...s.data() } as CollectionDoc) : null), () => setC(null));
+  }, [id, isPrivateBook]);
+  const privateItems = useMemo(() => (isPrivateBook ? privateRecipesOf(recipes, user.uid) : []), [isPrivateBook, recipes, user.uid]);
+  const candidates = useMemo(() => (isPrivateBook ? [] : filterRecipes(recipes, { query: q, labels: [] }).slice(0, 60)), [isPrivateBook, recipes, q]);
+
+  if (isPrivateBook) {
+    if (!recipesLoaded) return <Spinner />;
+    return (
+      <div className="page">
+        <PageHeader title={t('collections.privateTitle')} back />
+        <div className="callout callout-private private-cookbook-callout">
+          <Icon name="lock" />
+          <div>
+            <p>{t('collections.privateBanner')}</p>
+            <Link to="/import?private=1" className="btn btn-soft">
+              <Icon name="plus" /> {t('collections.addPrivate')}
+            </Link>
+          </div>
+        </div>
+        {privateItems.length === 0 ? (
+          <Empty title={t('collections.privateEmpty')} body={t('collections.privateEmptyBody')} />
+        ) : (
+          <div className="recipe-list">
+            {privateItems.map((r) => (
+              <div key={r.id} className="collection-item">
+                <RecipeCard recipe={r} layout="list" />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (c === undefined) return <Spinner />;
   if (c === null) return <NotFound text={t('collections.notFound')} />;

@@ -24,7 +24,7 @@ export default function ImportPage() {
   const [sourceName, setSourceName] = useState('');
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
-  const [justMe, setJustMe] = useState(false);
+  const [justMe, setJustMe] = useState(() => params.get('private') === '1');
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const sharedHandled = useRef(false);

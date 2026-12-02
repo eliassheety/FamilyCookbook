@@ -113,6 +113,10 @@ export default defineLocale({
     recipes_one: '{{count}} Rezept', recipes_other: '{{count}} Rezepte', share: 'Teilen', sharedWith: 'Geteilt mit', by: 'von {{name}}',
     addRecipes: 'Rezepte hinzufügen', emptyCollection: 'Hier ist noch nichts drin.', deleteConfirm: 'Kochbuch löschen? Die Rezepte bleiben im Familienkochbuch.',
     pick: 'Zu Kochbuch hinzufügen', added: 'Zu {{name}} hinzugefügt', notFound: 'Dieses Kochbuch gibt es nicht oder es ist nicht mit dir geteilt.',
+    privateTitle: 'Private Rezepte', onlyYou: 'Nur für dich',
+    privateBanner: 'Nur du siehst diese Rezepte – auch keine Admins. Jedes private Rezept landet automatisch hier.',
+    addPrivate: 'Privates Rezept hinzufügen', privateEmpty: 'Noch keine privaten Rezepte',
+    privateEmptyBody: 'Speichere ein Rezept als „Nur für mich“, um es erst auszuprobieren, bevor du es mit der Familie teilst.',
   },
   settings: {
     title: 'Einstellungen', language: 'Sprache', account: 'Konto', signedInAs: 'Angemeldet als {{email}}', role: { admin: 'Admin', member: 'Mitglied' },

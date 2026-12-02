@@ -255,3 +255,19 @@ describe('diff', () => {
     ]);
   });
 });
+
+describe('privateRecipesOf', async () => {
+  const { privateRecipesOf } = await import('./privateCookbook');
+  it('keeps only live private recipes owned by the user, newest first', () => {
+    const items = [
+      { id: 'old-priv', visibility: 'private' as const, addedBy: 'u1', deletedAt: null, createdAt: new Date('2026-01-01') },
+      { id: 'new-priv', visibility: 'private' as const, addedBy: 'u1', deletedAt: null, createdAt: new Date('2026-06-01') },
+      { id: 'trashed', visibility: 'private' as const, addedBy: 'u1', deletedAt: new Date('2026-06-02'), createdAt: new Date('2026-06-02') },
+      { id: 'family', visibility: 'family' as const, addedBy: 'u1', deletedAt: null, createdAt: new Date('2026-07-01') },
+      { id: 'legacy', visibility: undefined, addedBy: 'u1', deletedAt: null, createdAt: new Date('2026-07-02') },
+      { id: 'other-user', visibility: 'private' as const, addedBy: 'u2', deletedAt: null, createdAt: new Date('2026-08-01') },
+    ];
+    expect(privateRecipesOf(items, 'u1').map((r) => r.id)).toEqual(['new-priv', 'old-priv']);
+    expect(privateRecipesOf(items, 'u3')).toEqual([]);
+  });
+});
