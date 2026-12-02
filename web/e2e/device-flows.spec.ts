@@ -175,4 +175,36 @@ test.describe('device simulator flows (Android / iOS install & cooking wake lock
       await close();
     }
   });
+
+  test('Cookbooks: preexisting Private recipes cookbook shows only user-private recipes and pre-checks private import', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, { userAgent: ANDROID_UA });
+    try {
+      await page.evaluate(() => {
+        history.pushState(null, '', '/c');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const tile = page.locator('a.collection-tile-private[href="/c/private"]');
+      await expect(tile).toBeVisible();
+      await expect(tile).toContainText('Private recipes');
+      await expect(tile).toContainText('Only you');
+
+      await tile.click();
+      await expect(page).toHaveURL(/\/c\/private$/);
+      await expect(page.locator('.private-cookbook-callout')).toContainText('Only you can see these recipes');
+      // Only the user's private recipe(s) appear — never family recipes like Topfenpalatschinken.
+      const cards = page.locator('.recipe-list a.recipe-card');
+      await expect(cards).toHaveCount(1);
+      await expect(cards.first().locator('.badge-private')).toBeVisible();
+      // Built-in private cookbook has no rename/share/delete buttons.
+      await expect(page.locator('.page-header button[aria-label="Delete"]')).toHaveCount(0);
+      await expect(page.locator('.page-header button[aria-label="Share"]')).toHaveCount(0);
+
+      // "Add private recipe" pre-checks "Just for me for now" on Import.
+      await page.locator('.private-cookbook-callout a[href="/import?private=1"]').click();
+      await expect(page).toHaveURL(/\/import\?private=1$/);
+      await expect(page.locator('.toggle-row input[type="checkbox"]')).toBeChecked();
+    } finally {
+      await close();
+    }
+  });
 });

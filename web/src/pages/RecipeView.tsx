@@ -13,7 +13,7 @@ import { sourceKey } from '../lib/filter';
 import { formatIngredientAmount, servingsFactor } from '../lib/scale';
 import { useWakeLock } from '../lib/wakeLock';
 import { intlLocale } from '../i18n';
-import { StorageImage } from '../components/StorageImage';
+import { StorageImage, resolveImageUrl } from '../components/StorageImage';
 import { LabelChip } from '../components/LabelChip';
 import { markSeen } from '../lib/seen';
 import { Icon } from '../components/Icon';
@@ -33,17 +33,16 @@ function hasNutrition(n: Nutrition | null | undefined): n is Nutrition {
   return !!n && NUTRIENT_KEYS.some((k) => n.perServing?.[k] != null);
 }
 
-function useRecipeComments(recipeId: string) {
+function useRecipeComments(recipeId: string, enabled: boolean) {
   const [comments, setComments] = useState<CommentDoc[] | null>(null);
-  useEffect(
-    () =>
-      onSnapshot(
-        query(collection(db, 'recipes', recipeId, 'comments'), orderBy('createdAt', 'asc')),
-        (s) => setComments(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentDoc, 'id'>) }))),
-        () => setComments([]),
-      ),
-    [recipeId],
-  );
+  useEffect(() => {
+    if (!enabled) return;
+    return onSnapshot(
+      query(collection(db, 'recipes', recipeId, 'comments'), orderBy('createdAt', 'asc')),
+      (s) => setComments(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CommentDoc, 'id'>) }))),
+      () => setComments([]),
+    );
+  }, [recipeId, enabled]);
   return comments;
 }
 
@@ -179,7 +178,25 @@ export default function RecipeView() {
 
   const directHit = directRecipe?.id === id ? directRecipe : null;
   const recipe = liveRecipe ?? directHit?.doc ?? undefined;
-  const comments = useRecipeComments(id);
+  const [heroSettled, setHeroSettled] = useState(false);
+  useEffect(() => {
+    setHeroSettled(false);
+    const tmr = setTimeout(() => setHeroSettled(true), 900);
+    return () => clearTimeout(tmr);
+  }, [id]);
+  // Start resolving + fetching the hero image as soon as the recipe doc arrives (even while labels hydrate).
+  useEffect(() => {
+    const heroPath = recipe?.mainImage;
+    if (!heroPath) return;
+    void resolveImageUrl(heroPath)
+      .then((u) => {
+        const img = new Image();
+        img.src = u;
+      })
+      .catch(() => undefined);
+  }, [recipe?.mainImage]);
+  const commentsEnabled = heroSettled || (!!recipe && !recipe.mainImage);
+  const comments = useRecipeComments(id, commentsEnabled);
   const [params] = useSearchParams();
   const focusSuggestion = params.get('suggestion');
   const mayDecide = !!recipe && (recipe.addedBy === user.uid || isAdmin);
@@ -261,7 +278,7 @@ export default function RecipeView() {
       <div className="recipe-hero">
         {hero ? (
           <button className="hero-img" onClick={() => setLightbox({ paths: [hero], i: 0 })} aria-label={text.title}>
-            <StorageImage path={hero} alt="" loading="eager" fetchPriority="high" lcpKey={`fkb.lcp:${id}`} />
+            <StorageImage path={hero} alt="" loading="eager" fetchPriority="high" lcpKey={`fkb.lcp:${id}`} onLoad={() => setHeroSettled(true)} />
           </button>
         ) : (
           <div className="hero-img hero-empty" aria-hidden="true">
@@ -569,9 +586,11 @@ export default function RecipeView() {
           />
         </section>
 
-        <Suspense fallback={null}>
-          <Comments recipeId={id} comments={comments} />
-        </Suspense>
+        {commentsEnabled && (
+          <Suspense fallback={null}>
+            <Comments recipeId={id} comments={comments} />
+          </Suspense>
+        )}
 
         {canEdit && showHistory && (
           <section aria-labelledby="hist-h">

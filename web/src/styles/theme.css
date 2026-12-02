@@ -1050,3 +1050,34 @@ textarea:focus {
   border-color: var(--highlight);
   color: var(--secondary-deep);
 }
+
+/* ───────────── Preexisting Private Cookbook ───────────── */
+
+.collection-tile-private .collection-covers {
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  border: 1.5px dashed var(--ink-muted);
+}
+.collection-title-private {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.collection-title-private svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+.collections-custom-hint {
+  margin-block-start: 14px;
+}
+.private-cookbook-callout {
+  margin-block-end: 16px;
+}
+.private-cookbook-callout > svg {
+  flex: none;
+  margin-block-start: 3px;
+  color: var(--ink-muted);
+}
+.private-cookbook-callout p {
+  margin: 0 0 10px;
+}

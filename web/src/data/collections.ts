@@ -3,6 +3,8 @@ import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import type { CollectionDoc } from './types';
 
+export { PRIVATE_COLLECTION_ID, privateRecipesOf } from '../lib/privateCookbook';
+
 /** My own collections + those shared with me. */
 export function useCollections(uid: string) {
   const [mine, setMine] = useState<CollectionDoc[] | null>(null);

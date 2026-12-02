@@ -121,6 +121,10 @@ export default defineLocale({
     share: 'مشاركة', sharedWith: 'مشارك مع', by: 'من {{name}}',
     addRecipes: 'زيد وصفات', emptyCollection: 'لسّا ما في شي هون.', deleteConfirm: 'بدّك تحذف هالكتاب؟ الوصفات بتضل بكتاب طبخ العيلة.',
     pick: 'زيد على كتاب', added: 'انزادت على {{name}}', notFound: 'هالكتاب مش موجود أو مش مشارك معك.',
+    privateTitle: 'وصفاتي الخاصة', onlyYou: 'بس إلك',
+    privateBanner: 'بس إنت بتشوف هالوصفات – ولا حتى المسؤولين. كل وصفة خاصة بتطلع هون أوتوماتيكياً.',
+    addPrivate: 'زيد وصفة خاصة', privateEmpty: 'لسّا ما في وصفات خاصة',
+    privateEmptyBody: 'احفظ أي وصفة «بس إلي» لتجرّبها هون قبل ما تشاركها مع العيلة.',
   },
   settings: {
     title: 'الإعدادات', language: 'اللغة', account: 'الحساب', signedInAs: 'داخل بـ {{email}}', role: { admin: 'مسؤول', member: 'عضو' },
