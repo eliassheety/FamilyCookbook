@@ -23,6 +23,18 @@ interface CookbookData {
 }
 
 const Ctx = createContext<CookbookData | null>(null);
+const LABELS_CACHE = 'fkb.labels';
+
+function readCachedLabels(): LabelDoc[] {
+  try {
+    const raw = localStorage.getItem(LABELS_CACHE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as LabelDoc[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function CookbookProvider({ children }: { children: ReactNode }) {
   const { user } = useMemberSession();
@@ -30,11 +42,13 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
   const isSingleRecipeEntry = /^\/r\/[^/]+$/.test(pathname);
   const [recipes, setRecipes] = useState<RecipeDoc[]>([]);
   const [recipesLoaded, setLoaded] = useState(false);
-  const [labels, setLabels] = useState<LabelDoc[]>([]);
-  const [labelsLoaded, setLabelsLoaded] = useState(false);
+  const [labels, setLabels] = useState<LabelDoc[]>(readCachedLabels);
+  const [labelsLoaded, setLabelsLoaded] = useState(() => labels.length > 0);
+  const labelsSigRef = useRef(labels.length ? JSON.stringify(labels) : '');
   const [members, setMembers] = useState<(Member & { id: string })[]>([]);
   const [users, setUsers] = useState<Map<string, UserProfile>>(new Map());
   const [favoriteIds, setFavs] = useState<Set<string>>(new Set());
+  const favSigRef = useRef('');
   const [openDrafts, setDrafts] = useState<DraftDoc[]>([]);
   const [draftsLoaded, setDraftsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,14 +61,24 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
   }, [fullSyncReady, isSingleRecipeEntry]);
 
   // Subscribe in one batch when fullSyncReady (Home) so Firestore multiplexes all core targets in a single Listen round-trip.
-  // On direct /r/:id entry, subscribe only to tiny labels + favorites first, then start the full cookbook after 600 ms.
+  // On direct /r/:id entry, subscribe only to tiny labels + favorites first, then start the full cookbook after 2.2 s.
   useEffect(() => {
     const onErr = (e: Error) => setError(e.message);
     const unsubs: (() => void)[] = [
       onSnapshot(
         collection(db, 'labels'),
         (s) => {
-          setLabels(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LabelDoc, 'id'>) })));
+          const next = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LabelDoc, 'id'>) }));
+          const sig = JSON.stringify(next);
+          if (sig !== labelsSigRef.current) {
+            labelsSigRef.current = sig;
+            setLabels(next);
+            try {
+              localStorage.setItem(LABELS_CACHE, sig);
+            } catch {
+              /* ignore quota errors */
+            }
+          }
           setLabelsLoaded(true);
         },
         (e) => {
@@ -62,7 +86,18 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
           setLabelsLoaded(true);
         },
       ),
-      onSnapshot(collection(db, 'users', user.uid, 'favorites'), (s) => setFavs(new Set(s.docs.map((d) => d.id))), onErr),
+      onSnapshot(
+        collection(db, 'users', user.uid, 'favorites'),
+        (s) => {
+          const ids = s.docs.map((d) => d.id).sort();
+          const sig = ids.join(',');
+          if (sig !== favSigRef.current) {
+            favSigRef.current = sig;
+            setFavs(new Set(ids));
+          }
+        },
+        onErr,
+      ),
     ];
     let secondaryTimer: ReturnType<typeof setTimeout> | null = null;
     let fullSyncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -91,7 +126,8 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
         for (const r of parts.mine) byId.set(r.id, r);
         setRecipes([...byId.values()]);
         setLoaded(true);
-        if (!secondaryStarted.current && !secondaryTimer) secondaryTimer = setTimeout(startSecondary, 250);
+        // Defer secondary people lists past LCP so Home's initial paint & cards aren't re-rendered mid-paint.
+        if (!secondaryStarted.current && !secondaryTimer) secondaryTimer = setTimeout(startSecondary, 1200);
       };
       const recipeListener = (key: keyof typeof parts) =>
         onSnapshot(

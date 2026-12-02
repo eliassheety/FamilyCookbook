@@ -161,7 +161,7 @@ export default function RecipeView() {
   const lang = i18n.language as Lang;
   const nav = useNavigate();
   const toast = useToast();
-  const { recipeById, recipesLoaded, labelsLoaded, labelById, favoriteIds, personByUid } = useCookbook();
+  const { recipeById, recipesLoaded, labelById, favoriteIds, personByUid } = useCookbook();
   const { user, isAdmin } = useMemberSession();
   const liveRecipe = recipeById.get(id);
   const [directRecipe, setDirectRecipe] = useState<{ id: string; doc: RecipeDoc | null } | null>(null);
@@ -241,7 +241,6 @@ export default function RecipeView() {
 
   if (!recipe && !recipesLoaded && !directHit) return <Spinner />;
   if (!recipe) return <NotFound text={t('recipe.notFound')} />;
-  if (recipe.labels.length > 0 && !labelsLoaded) return <Spinner />;
   if (recipe.deletedAt && !isAdmin) return <NotFound text={t('recipe.inTrash')} />;
 
   const choices = availableRecipeLangs(recipe);

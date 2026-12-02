@@ -5,12 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#2F5D43" />
     <meta name="description" content="Family Cookbook" />
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://firebasestorage.googleapis.com" crossorigin />
     <link rel="icon" href="/icons/favicon.png" sizes="48x48" type="image/png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Family Cookbook" />
     <title>Family Cookbook</title>
-    <script>try{if(localStorage.getItem('fkb.textSize')==='large')document.documentElement.dataset.textSize='large'}catch{}</script>
+    <script>try{if(localStorage.getItem('fkb.textSize')==='large')document.documentElement.dataset.textSize='large';if(localStorage.getItem('fkb.member')){var p=location.pathname,k=p==='/'?'fkb.lcpHome':/^\/r\/[^/]+$/.test(p)?'fkb.lcp:'+p.slice(3):null,u=k?localStorage.getItem(k):null;if(u&&/^https?:/.test(u)){var l=document.createElement('link');l.rel='preload';l.as='image';l.href=u;l.fetchPriority='high';document.head.appendChild(l)}}}catch{}</script>
   </head>
   <body>
     <div id="root"></div>
