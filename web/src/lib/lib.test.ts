@@ -208,6 +208,43 @@ describe('pwa auto-reload safety', async () => {
   });
 });
 
+describe('platform detection for install guide', async () => {
+  const { detectPlatform } = await import('./install');
+  it('detects iOS Safari, iOS non-Safari, iPadOS desktop UA, Android, and Desktop', () => {
+    expect(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', 5)).toEqual({
+      os: 'ios',
+      isSafari: true,
+      isInApp: false,
+    });
+    expect(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1', 5)).toEqual({
+      os: 'ios',
+      isSafari: false,
+      isInApp: false,
+    });
+    expect(detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Instagram 350.0', 5)).toEqual({
+      os: 'ios',
+      isSafari: false,
+      isInApp: true,
+    });
+    // iPadOS requesting desktop site
+    expect(detectPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', 5)).toEqual({
+      os: 'ios',
+      isSafari: true,
+      isInApp: false,
+    });
+    expect(detectPlatform('Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36', 5)).toEqual({
+      os: 'android',
+      isSafari: false,
+      isInApp: false,
+    });
+    expect(detectPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 0)).toEqual({
+      os: 'desktop',
+      isSafari: false,
+      isInApp: false,
+    });
+  });
+});
+
 describe('diff', () => {
   it('marks additions and removals', () => {
     expect(diffLines(['a', 'b', 'c'], ['a', 'c', 'd'])).toEqual([

@@ -10,8 +10,10 @@ import { LANGS, LANG_NAMES, intlLocale } from '../i18n';
 import { SHORTCUT_ICLOUD_URL } from '../config';
 import { PageHeader } from '../components/Layout';
 import { Icon } from '../components/Icon';
+import { InstallPanel } from '../components/InstallApp';
 import { errorMessage } from '../components/States';
 import { useToast } from '../components/Toast';
+import { useInstallState } from '../lib/install';
 
 function Invite() {
   const { t } = useTranslation();
@@ -187,6 +189,7 @@ function IphoneSetup() {
 export default function Settings() {
   const { t, i18n } = useTranslation();
   const { user, member, isAdmin, signOut, changeLanguage } = useMemberSession();
+  const { os } = useInstallState();
   return (
     <div className="page settings">
       <PageHeader title={t('settings.title')}>
@@ -208,15 +211,26 @@ export default function Settings() {
         </div>
       </section>
 
+      <InstallPanel />
+
       <section className="panel">
         <h2>{t('settings.invite')}</h2>
         <Invite />
       </section>
 
-      <section className="panel">
-        <h2>{t('settings.iphone')}</h2>
-        <IphoneSetup />
-      </section>
+      {os === 'android' ? (
+        <details className="panel install-details" id="iphone-share">
+          <summary>{t('install.otherIphone')}</summary>
+          <div className="install-details-body">
+            <IphoneSetup />
+          </div>
+        </details>
+      ) : (
+        <section className="panel" id="iphone-share">
+          <h2>{t('settings.iphone')}</h2>
+          <IphoneSetup />
+        </section>
+      )}
 
       <section className="panel">
         <h2>{t('settings.account')}</h2>

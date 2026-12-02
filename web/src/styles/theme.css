@@ -239,6 +239,10 @@ textarea {
   line-height: 1.45;
   padding-inline: 11px;
 }
+/* Avoid downloading the 92 KB Arabic body webfont on DE/EN pages just for the "عربي / العربية" switcher label. */
+:root:not([lang='ar']) .lang-switch button[lang='ar'] {
+  font-family: system-ui, -apple-system, sans-serif;
+}
 .recipe-lang {
   margin-inline-start: auto;
 }
@@ -950,4 +954,96 @@ textarea:focus {
 }
 .nutrition-item-list li.is-unsure {
   background: var(--highlight-soft);
+}
+
+/* ───────────── Install App Banner/Panel & Cooking Wake Lock ───────────── */
+
+.install-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-block: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  border: 1px solid rgb(47 93 67 / 0.22);
+  color: var(--ink);
+}
+.install-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.install-banner-copy strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+[lang='ar'] .install-banner-copy strong,
+[dir='rtl'] .install-banner-copy strong {
+  font-weight: 700;
+  line-height: 1.45;
+}
+.install-banner-copy span {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+.install-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.install-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-weight: 600;
+  width: fit-content;
+}
+.install-details > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink-muted);
+  min-height: var(--tap-min);
+  display: flex;
+  align-items: center;
+}
+.install-details-body {
+  margin-block-start: 12px;
+}
+
+.wake-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.wake-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.wake-btn.is-on {
+  background: var(--highlight-soft);
+  border-color: var(--highlight);
+  color: var(--secondary-deep);
 }

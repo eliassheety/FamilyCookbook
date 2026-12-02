@@ -14,6 +14,7 @@ import { FilterSheet, type FilterState } from '../components/FilterSheet';
 import { Empty, ErrorState, Spinner } from '../components/States';
 import { Icon } from '../components/Icon';
 import { DishArt } from '../components/DishArt';
+import { InstallBanner } from '../components/InstallApp';
 import { LANGS } from '../i18n';
 
 /** Below this many recipes the whole cookbook fits on one screen – no shelves, just the list. */
@@ -164,6 +165,8 @@ export default function Home() {
           <span>{t('home.draftsWaiting', { count: openDrafts.length })}</span>
         </Link>
       )}
+
+      {draftsLoaded && <InstallBanner />}
 
       {error && !recipes.length ? (
         <ErrorState message={error} onRetry={() => location.reload()} />
