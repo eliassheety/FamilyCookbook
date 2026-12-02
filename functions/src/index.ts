@@ -1,7 +1,7 @@
 // Entry point — exports all Cloud Functions. Config must be imported first (setGlobalOptions).
 import './lib/config';
 
-export { onDraftCreated, reprocessDraft } from './drafts';
+export { onDraftCreated, onDraftUpdated, onDraftDeleted, reprocessDraft } from './drafts';
 export { importHttp, createImportToken, revokeImportToken } from './importApi';
 export { claimAdmin, decideAccessRequest, setMemberRole, onAccessRequestCreated, onUserProfileWritten } from './access';
 export { onCommentCreated, onCommentUpdated, onCommentDeleted } from './comments';

@@ -235,6 +235,8 @@ const en = {
     unsupportedAudio: 'This audio format isn’t supported.',
     micDenied: 'Microphone access was blocked — allow the microphone in your browser or pick a voice note.',
     micError: 'The recording was interrupted. Please try again.',
+    onlineNote: 'Voice recordings are processed online to turn speech into a recipe and are deleted automatically once you save or discard the draft.',
+    dictateOnlineNote: 'Live dictation is processed online by your browser’s speech service.',
   },
   units: { g: 'g', kg: 'kg', ml: 'ml', l: 'l', tsp: 'tsp', tbsp: 'tbsp', pc: 'pc', pinch: 'pinch', cup: 'cup' },
 };

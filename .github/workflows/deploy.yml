@@ -91,7 +91,7 @@ jobs:
             printf 'APP_URL=%s\n' "${{ vars.APP_URL || 'https://familycookbook-28a20.web.app' }}"
             printf 'AI_MODEL=%s\n' "${{ vars.AI_MODEL || 'claude-sonnet-5-5' }}"
             printf 'AI_MODEL_FAST=%s\n' "${{ vars.AI_MODEL_FAST || 'claude-haiku-5-5' }}"
-            printf 'GEMINI_MODEL=%s\n' "${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}"
+            printf 'GEMINI_MODEL=%s\n' "${{ vars.GEMINI_MODEL || 'gemini-3.8-flash' }}"
           } > functions/.env
       - name: Enable required Google APIs
         run: |

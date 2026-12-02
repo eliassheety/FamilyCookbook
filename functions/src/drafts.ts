@@ -1,5 +1,5 @@
-// Draft processing: onDraftCreated trigger + reprocessDraft callable.
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+// Draft processing: onDraftCreated trigger + reprocessDraft callable + immediate voice audio cleanup.
+import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import { ANTHROPIC_API_KEY, GEMINI_API_KEY } from './lib/config';
@@ -157,6 +157,45 @@ export const onDraftCreated = onDocumentCreated(
     await processDraft(event.params.draftId);
   },
 );
+
+/** Deletes uploaded voice clips belonging to a draft's owner (ignores missing files and rejects unsafe paths). */
+export async function deleteDraftAudio(
+  ownerUid: string,
+  audioPaths: unknown,
+  removeFile: (path: string) => Promise<void> = async (p) => {
+    await bucket().file(p).delete({ ignoreNotFound: true });
+  },
+): Promise<number> {
+  if (!ownerUid || !Array.isArray(audioPaths) || !audioPaths.length) return 0;
+  let removed = 0;
+  for (const p of audioPaths) {
+    if (typeof p !== 'string' || !isAllowedDraftImagePath(ownerUid, p)) continue;
+    try {
+      await removeFile(p);
+      removed++;
+    } catch (e) {
+      logger.warn('Draft audio cleanup failed', { path: p, error: String(e) });
+    }
+  }
+  return removed;
+}
+
+/** Voice recordings are personal: delete them from Storage immediately once a draft is saved or discarded. */
+export const onDraftUpdated = onDocumentUpdated({ document: 'drafts/{draftId}', memory: '256MiB', timeoutSeconds: 60 }, async (event) => {
+  const before = event.data?.before.data() as Draft | undefined;
+  const after = event.data?.after.data() as Draft | undefined;
+  if (!after || before?.status === after.status) return;
+  if (after.status !== 'saved' && after.status !== 'discarded') return;
+  const removed = await deleteDraftAudio(after.ownerUid, after.input?.audioPaths);
+  if (removed) logger.info('Deleted voice audio for finished draft', { draftId: event.params.draftId, status: after.status, removed });
+});
+
+export const onDraftDeleted = onDocumentDeleted({ document: 'drafts/{draftId}', memory: '256MiB', timeoutSeconds: 60 }, async (event) => {
+  const before = event.data?.data() as Draft | undefined;
+  if (!before) return;
+  const removed = await deleteDraftAudio(before.ownerUid, before.input?.audioPaths);
+  if (removed) logger.info('Deleted voice audio for deleted draft', { draftId: event.params.draftId, removed });
+});
 
 export const reprocessDraft = onCall(
   { invoker: 'public', secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY], memory: '1GiB', timeoutSeconds: 300 },

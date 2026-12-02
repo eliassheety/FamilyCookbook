@@ -324,6 +324,24 @@ export async function seed(): Promise<void> {
       },
       possibleDuplicates: [{ recipeId: rid, title: 'Topfenpalatschinken mit Marillenröster', reason: 'similar-title' }],
     });
+    put(`drafts/voice-${p.uid}`, {
+      ownerUid: p.uid, status: 'ready', via: 'voice', createdAt: daysAgo(0.05), updatedAt: daysAgo(0.04),
+      input: { spoken: true, spokenLang: 'ar', sourceName: 'ماما' },
+      result: {
+        originalLanguage: 'ar',
+        text: {
+          original: text('ar', 'مجدرة بالرز والبصل المقرمش', BASIC),
+          de: text('de', 'Mjadra mit Reis und Röstzwiebeln', BASIC),
+          en: text('en', 'Mjadra with rice and crispy onions', BASIC),
+        },
+        servings: 4, prepMinutes: 15, cookMinutes: 40, totalMinutes: 55,
+        labels: ['lebanese', 'vegan'], proposedLabels: [],
+        source: { type: 'manual', name: 'ماما' },
+        flags: [], imageUrl: null, isRecipe: true, warnings: [],
+        transcript: 'يعني حطّي كبايتين عدس… لا لا كباية ونص مع 250 g Reis وملعقتين Olivenöl.\nUnd dann 3 Zwiebeln ganz dünn schneiden – قلي البصل منيح حتى يصير دهبي!\nآه نسيت قلّك، زيدي رشّة كمّون وملح حسب الذوق.',
+      },
+      possibleDuplicates: [],
+    });
     put(`drafts/processing-${p.uid}`, { ownerUid: p.uid, status: 'processing', via: 'paste', input: { url: 'https://www.gutekueche.at/sehr-langer-link-zu-einem-rezept-fuer-marillenknoedel-aus-topfenteig' }, createdAt: daysAgo(0.01), updatedAt: daysAgo(0.01) });
     put(`drafts/failed-${p.uid}`, { ownerUid: p.uid, status: 'failed', via: 'paste', input: { text: 'Kein Rezept, nur Grüße aus dem Urlaub' }, error: 'Im Text wurde kein Rezept gefunden.', createdAt: daysAgo(1), updatedAt: daysAgo(1) });
     put(`collections/xmas-${p.uid}`, { ownerUid: p.uid, name: 'Weihnachtsbäckerei bei Oma Hilde in der Wachau', recipeIds: ['kipferl', 'lebkuchen', 'topfenpalatschinken'], sharedWith: [AUTH.hilde.uid], createdAt: daysAgo(10), updatedAt: daysAgo(2) });

@@ -237,6 +237,8 @@ export default defineLocale({
     unsupportedAudio: 'Dieses Audioformat wird nicht unterstützt.',
     micDenied: 'Kein Zugriff aufs Mikrofon – erlaube das Mikrofon im Browser oder wähle eine Sprachnachricht.',
     micError: 'Die Aufnahme wurde unterbrochen. Versuch es einfach nochmal.',
+    onlineNote: 'Aufnahmen werden online in Text umgewandelt und automatisch gelöscht, sobald du den Entwurf speicherst oder verwirfst.',
+    dictateOnlineNote: 'Das Live-Diktat wird online über den Sprachdienst deines Browsers verarbeitet.',
   },
   units: { g: 'g', kg: 'kg', ml: 'ml', l: 'l', tsp: 'TL', tbsp: 'EL', pc: 'Stk.', pinch: 'Prise', cup: 'Tasse' },
 });

@@ -4,7 +4,7 @@
 import type { Lang } from '@shared/types';
 import type { AudioClip } from './types';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 export const MAX_AUDIO_CLIPS = 5;
 export const MAX_AUDIO_BYTES = 20 * 1024 * 1024;
 /** Stay comfortably under Gemini's 20 MB inline request ceiling when batching multiple clips. */
@@ -86,12 +86,32 @@ export interface TranscribeOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
+interface GeminiPart {
+  text?: string;
+  thought?: boolean;
+  audioTranscription?: { transcript?: string; text?: string };
+}
+
 interface GeminiResponse {
-  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+  candidates?: { content?: { parts?: GeminiPart[] }; finishReason?: string }[];
   error?: { message?: string; code?: number };
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function isDedicatedTranscribeModel(model: string): boolean {
+  return /transcribe/i.test(model);
+}
+
+/** Extracts visible transcript text from Gemini generateContent parts (handles both Flash text and Transcribe audioTranscription parts). */
+export function extractGeminiTranscript(json: GeminiResponse): string {
+  const parts = json.candidates?.[0]?.content?.parts ?? [];
+  return parts
+    .filter((p) => !p.thought)
+    .map((p) => p.audioTranscription?.transcript ?? p.audioTranscription?.text ?? p.text ?? '')
+    .join('')
+    .trim();
+}
 
 async function callGeminiOnce(
   clips: { data: Buffer; mediaType: string }[],
@@ -99,20 +119,23 @@ async function callGeminiOnce(
   opts: { apiKey: string; model: string; fetchImpl: typeof fetch; sleep: (ms: number) => Promise<void> },
 ): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`;
-  const body = JSON.stringify({
+  const dedicated = isDedicatedTranscribeModel(opts.model);
+  const payload: Record<string, unknown> = {
     contents: [
       {
         role: 'user',
         parts: [
           ...clips.map((c) => ({ inline_data: { mime_type: c.mediaType, data: c.data.toString('base64') } })),
-          { text: prompt },
+          ...(dedicated ? [] : [{ text: prompt }]),
         ],
       },
     ],
-    generationConfig: {
-      temperature: 0.1,
-    },
-  });
+  };
+  // Gemini 3.8 Flash uses thinkingLevel ('low' keeps transcription fast and cheap; deprecated temperature is omitted).
+  if (!dedicated) {
+    payload.generationConfig = { thinkingConfig: { thinkingLevel: 'low' } };
+  }
+  const body = JSON.stringify(payload);
 
   let lastErr: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -135,17 +158,19 @@ async function callGeminiOnce(
         throw lastErr;
       }
       const json = (await res.json().catch(() => ({}))) as GeminiResponse;
+      if (res.status === 404) {
+        throw new Error(
+          `Voice transcription model "${opts.model}" is no longer available (HTTP 404) — an admin needs to update GEMINI_MODEL in deploy settings.`,
+        );
+      }
       if (!res.ok) {
         throw new Error(`Gemini transcription failed (${res.status}): ${json.error?.message || res.statusText}`);
       }
-      const parts = json.candidates?.[0]?.content?.parts ?? [];
-      return parts
-        .map((p) => p.text ?? '')
-        .join('')
-        .trim();
+      return extractGeminiTranscript(json);
     } catch (e) {
       lastErr = e;
-      if (attempt < 2 && !(e instanceof Error && /Gemini transcription failed \(4\d\d\)/.test(e.message))) {
+      const msg = e instanceof Error ? e.message : '';
+      if (attempt < 2 && !/HTTP 404|Gemini transcription failed \(4\d\d\)/.test(msg)) {
         await opts.sleep(700 * 2 ** attempt);
         continue;
       }

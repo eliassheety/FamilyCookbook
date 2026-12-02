@@ -78,11 +78,67 @@ export const SCENARIOS: Scenario[] = [
       await p.locator('.voice-panel').waitFor();
     },
   },
+  {
+    name: 'import-voice-recording',
+    role: 'member',
+    path: () => '/import?tab=voice',
+    ready: '.voice-panel',
+    act: async (p) => {
+      // Stub MediaRecorder in-page to verify Start → Done (saved clip) + active Pause/Done controls on 360px ar/de/en.
+      await p.evaluate(() => {
+        const fakeStream = { getTracks: () => [{ stop: () => undefined }] };
+        Object.defineProperty(navigator, 'mediaDevices', {
+          configurable: true,
+          value: { getUserMedia: async () => fakeStream },
+        });
+        class FakeRec {
+          state: 'inactive' | 'recording' | 'paused' = 'inactive';
+          mimeType = 'audio/webm';
+          ondataavailable: ((e: { data: Blob }) => void) | null = null;
+          onstop: (() => void) | null = null;
+          static isTypeSupported(t: string) {
+            return t.startsWith('audio/webm');
+          }
+          start() {
+            this.state = 'recording';
+          }
+          pause() {
+            this.state = 'paused';
+          }
+          resume() {
+            this.state = 'recording';
+          }
+          stop() {
+            this.state = 'inactive';
+            this.ondataavailable?.({ data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'audio/webm' }) });
+            this.onstop?.();
+          }
+        }
+        (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRec;
+      });
+      await p.locator('.voice-main-btn').click();
+      await p.locator('.voice-controls button').nth(1).click(); // Done → saves Part 1
+      await p.locator('.voice-clips .voice-clip').waitFor();
+      await p.locator('.voice-main-btn').click(); // Record Part 2
+      await p.locator('.voice-controls button').nth(0).click(); // Pause → shows Continue + Done + Part 1 clip together
+      await p.locator('.voice-live.is-paused').waitFor();
+    },
+  },
   { name: 'import-manual', role: 'admin', path: () => '/import', ready: '.choice-grid', act: clickTab(3) },
   { name: 'new-recipe', role: 'member', path: () => '/new', ready: '.ing-unit' },
 
   { name: 'drafts', role: 'admin', path: () => '/drafts', ready: 'main li' },
   { name: 'draft-edit', role: 'admin', path: (uid) => `/drafts/ready-${uid}`, ready: '.ing-unit' },
+  {
+    name: 'draft-voice-source',
+    role: 'member',
+    path: (uid) => `/drafts/voice-${uid}`,
+    ready: '.source-toggle',
+    act: async (p) => {
+      await p.locator('.source-toggle').click();
+      await p.locator('.source-text p').waitFor();
+    },
+  },
   { name: 'draft-processing', role: 'member', path: (uid) => `/drafts/processing-${uid}`, ready: 'main .page, main .state' },
   // Two recipes on one photo: the picker list, then the editor of the second one.
   { name: 'draft-multi', role: 'member', path: (uid) => `/drafts/multi-${uid}`, ready: '.multi-list .multi-item' },

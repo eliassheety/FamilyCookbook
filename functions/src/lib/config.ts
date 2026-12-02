@@ -23,7 +23,7 @@ export const APP_URL = defineString('APP_URL', {
 // Read by src/ai via process.env (declared here so deploy knows them).
 export const AI_MODEL = defineString('AI_MODEL', { default: 'claude-sonnet-5-5' });
 export const AI_MODEL_FAST = defineString('AI_MODEL_FAST', { default: 'claude-haiku-5-5' });
-export const GEMINI_MODEL = defineString('GEMINI_MODEL', { default: 'gemini-2.5-flash' });
+export const GEMINI_MODEL = defineString('GEMINI_MODEL', { default: 'gemini-3.8-flash' });
 
 export function appUrl(): string {
   let v = '';

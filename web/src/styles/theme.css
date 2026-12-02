@@ -1242,9 +1242,20 @@ html[data-text-size='large'] .nav-item {
   justify-content: space-between;
   gap: 8px;
 }
-.voice-clip-head strong {
+.voice-clip-title {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.voice-clip-title strong {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.voice-clip-dur {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
 }
 .voice-audio {
   width: 100%;
@@ -1271,5 +1282,15 @@ html[data-text-size='large'] .nav-item {
 .voice-mode-link {
   padding-inline: 0;
   min-height: var(--tap-min);
+}
+.voice-privacy-note {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+/* Mixed Arabic + German voice transcripts under "Show source": resolve each line's bidi direction independently. */
+.source-text p {
+  unicode-bidi: plaintext;
 }
 

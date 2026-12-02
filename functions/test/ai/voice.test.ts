@@ -1,6 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
-import { extractRecipe, normalizeAudioMediaType, transcribeAudioClips, VOICE_NO_KEY_MESSAGE } from '../../src/ai';
+import {
+  DEFAULT_GEMINI_MODEL,
+  extractGeminiTranscript,
+  extractRecipe,
+  normalizeAudioMediaType,
+  transcribeAudioClips,
+  VOICE_NO_KEY_MESSAGE,
+} from '../../src/ai';
 import { buildExtractUserText } from '../../src/ai/prompts';
+import { deleteDraftAudio } from '../../src/drafts';
 import { fakeClient, toolResponse } from './fakeClient';
 
 const sampleToolOutput = {
@@ -88,14 +96,85 @@ describe('transcribeAudioClips', () => {
         { data: Buffer.from('fake-opus-1'), mediaType: 'audio/webm;codecs=opus' },
         { data: Buffer.from('fake-opus-2'), mediaType: 'audio/ogg' },
       ],
-      { apiKey: 'test-gemini-key', model: 'gemini-2.5-flash', spokenLang: 'ar', fetchImpl, sleep: async () => undefined },
+      { apiKey: 'test-gemini-key', spokenLang: 'ar', fetchImpl, sleep: async () => undefined },
     );
 
     expect(calls).toBe(2);
+    expect(seenUrls[0]).toContain(DEFAULT_GEMINI_MODEL);
+    expect(seenUrls[0]).toContain('gemini-3.8-flash');
     expect(seenUrls[0]).not.toContain('test-gemini-key');
     expect(seenHeaders[0]['x-goog-api-key']).toBe('test-gemini-key');
     expect(res.transcript).toBe('يعني حطّي كبايتين عدس… لا لا كباية ونص');
     expect(res.warnings).toEqual([]);
+  });
+
+  it('surfaces a clear admin-facing error on HTTP 404 model-not-found without retrying', async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { message: 'Model not found' } }), { status: 404 });
+    }) as unknown as typeof fetch;
+
+    await expect(
+      transcribeAudioClips([{ data: Buffer.from([1, 2]), mediaType: 'audio/webm' }], {
+        apiKey: 'k',
+        model: 'gemini-old-model',
+        fetchImpl,
+        sleep: async () => undefined,
+      }),
+    ).rejects.toThrow(/gemini-old-model.*HTTP 404.*GEMINI_MODEL/);
+    expect(calls).toBe(1);
+  });
+
+  it('omits deprecated temperature on 3.8-flash and parses audioTranscription parts / skips thought parts', async () => {
+    let capturedBody = '';
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      capturedBody = String(init?.body ?? '');
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  { text: 'internal reasoning', thought: true },
+                  { text: 'كبايتين عدس' },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const res = await transcribeAudioClips([{ data: Buffer.from([1, 2]), mediaType: 'audio/webm' }], {
+      apiKey: 'k',
+      model: 'gemini-3.8-flash',
+      fetchImpl,
+    });
+    const parsed = JSON.parse(capturedBody) as { generationConfig?: Record<string, unknown> };
+    expect(parsed.generationConfig).toEqual({ thinkingConfig: { thinkingLevel: 'low' } });
+    expect(res.transcript).toBe('كبايتين عدس');
+    expect(
+      extractGeminiTranscript({
+        candidates: [{ content: { parts: [{ audioTranscription: { transcript: 'حطي بصل' } }] } }],
+      }),
+    ).toBe('حطي بصل');
+  });
+});
+
+describe('deleteDraftAudio', () => {
+  it('deletes only valid owner-scoped audio paths and skips unsafe or foreign paths', async () => {
+    const deleted: string[] = [];
+    const removed = await deleteDraftAudio(
+      'alice',
+      ['uploads/alice/d1/audio-0.webm', 'uploads/bob/d1/audio-0.webm', 'uploads/alice/../bob/x.webm', 'recipes/r1/main.jpg', 42],
+      async (p) => {
+        deleted.push(p);
+      },
+    );
+    expect(removed).toBe(1);
+    expect(deleted).toEqual(['uploads/alice/d1/audio-0.webm']);
   });
 });
 

@@ -48,7 +48,7 @@ export default function VoiceImport({
   const { t, i18n } = useTranslation();
   const canRecord = hasMediaRecorder();
   const canDictate = hasSpeechRecognition();
-  const [mode, setMode] = useState<'record' | 'dictate'>(() => (canRecord ? 'record' : 'dictate'));
+  const [mode, setMode] = useState<'record' | 'dictate'>(() => (!canRecord && canDictate ? 'dictate' : 'record'));
   const [spokenLang, setSpokenLang] = useState<Lang>(() => (LANGS.includes(i18n.language as Lang) ? (i18n.language as Lang) : 'ar'));
 
   // ── Audio recorder state ──
@@ -118,6 +118,17 @@ export default function VoiceImport({
     streamRef.current = null;
   }
 
+  function flushChunks(finalMime: string) {
+    if (!chunksRef.current.length) return;
+    const blob = new Blob(chunksRef.current, { type: finalMime });
+    chunksRef.current = [];
+    if (blob.size > 0) {
+      const url = URL.createObjectURL(blob);
+      const secs = Math.max(1, elapsedRef.current);
+      setClips((prev) => [...prev, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, blob, url, seconds: secs }]);
+    }
+  }
+
   async function startRecording() {
     if (clips.length >= MAX_VOICE_CLIPS) {
       setLocalErr(t('voice.tooManyClips', { max: MAX_VOICE_CLIPS }));
@@ -142,19 +153,14 @@ export default function VoiceImport({
         stopTracks();
         recorderRef.current = null;
         setRecState('idle');
-        const finalMime = rec.mimeType || mimeType || 'audio/webm';
-        const blob = new Blob(chunksRef.current, { type: finalMime });
-        chunksRef.current = [];
-        if (blob.size > 0) {
-          const url = URL.createObjectURL(blob);
-          const secs = Math.max(1, elapsedRef.current);
-          setClips((prev) => [...prev, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, blob, url, seconds: secs }]);
-        }
+        flushChunks(rec.mimeType || mimeType || 'audio/webm');
       };
       rec.onerror = () => {
         stopTracks();
         recorderRef.current = null;
         setRecState('idle');
+        // Salvage anything already spoken before the OS/browser error occurred.
+        flushChunks(rec.mimeType || mimeType || 'audio/webm');
         setLocalErr(t('voice.micError'));
       };
 
@@ -384,15 +390,17 @@ export default function VoiceImport({
         <div className="voice-stage stack">
           {recState === 'idle' ? (
             <div className="voice-idle stack">
-              <button
-                type="button"
-                className="btn btn-primary btn-lg voice-main-btn"
-                onClick={() => void startRecording()}
-                disabled={clips.length >= MAX_VOICE_CLIPS}
-              >
-                <Icon name="mic" size={26} />
-                <span>{clips.length ? t('voice.recordMore') : t('voice.start')}</span>
-              </button>
+              {canRecord && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg voice-main-btn"
+                  onClick={() => void startRecording()}
+                  disabled={clips.length >= MAX_VOICE_CLIPS}
+                >
+                  <Icon name="mic" size={26} />
+                  <span>{clips.length ? t('voice.recordMore') : t('voice.start')}</span>
+                </button>
+              )}
 
               <div className="voice-upload-row">
                 <input
@@ -405,7 +413,7 @@ export default function VoiceImport({
                 />
                 <button
                   type="button"
-                  className="btn btn-soft voice-file-btn"
+                  className={`btn ${canRecord ? 'btn-soft' : 'btn-primary btn-lg'} voice-file-btn`}
                   onClick={() => fileInputRef.current?.click()}
                   disabled={clips.length >= MAX_VOICE_CLIPS}
                 >
@@ -444,10 +452,14 @@ export default function VoiceImport({
               {clips.map((c, idx) => (
                 <li key={c.id} className="voice-clip">
                   <div className="voice-clip-head">
-                    <strong dir="auto">
-                      {c.label ? c.label : t('voice.partN', { n: idx + 1 })}
-                      {c.seconds != null && <span className="muted" dir="ltr"> · {formatDuration(c.seconds)}</span>}
-                    </strong>
+                    <span className="voice-clip-title">
+                      <strong dir="auto">{c.label ? c.label : t('voice.partN', { n: idx + 1 })}</strong>
+                      {c.seconds != null && (
+                        <span className="muted voice-clip-dur" dir="ltr">
+                          {formatDuration(c.seconds)}
+                        </span>
+                      )}
+                    </span>
                     <button type="button" className="icon-btn danger" aria-label={t('voice.removeClip')} onClick={() => removeClip(c.id)}>
                       <Icon name="trash" />
                     </button>
@@ -458,6 +470,8 @@ export default function VoiceImport({
             </ul>
           )}
 
+          <p className="voice-privacy-note">{t('voice.onlineNote')}</p>
+
           {canDictate && (
             <button type="button" className="btn btn-link align-start voice-mode-link" onClick={() => switchMode('dictate')}>
               {t('voice.switchToDictate')}
@@ -466,7 +480,6 @@ export default function VoiceImport({
         </div>
       ) : (
         <div className="voice-stage stack">
-          {!canDictate && <p className="hint">{t('voice.dictateBrowserTip')}</p>}
           {canDictate && (
             <div className="voice-controls">
               {!dictating ? (
@@ -506,11 +519,10 @@ export default function VoiceImport({
               dir="auto"
             />
           </label>
-          {canRecord && (
-            <button type="button" className="btn btn-link align-start voice-mode-link" onClick={() => switchMode('record')}>
-              {t('voice.switchToRecord')}
-            </button>
-          )}
+          <p className="voice-privacy-note">{t('voice.dictateOnlineNote')}</p>
+          <button type="button" className="btn btn-link align-start voice-mode-link" onClick={() => switchMode('record')}>
+            {t('voice.switchToRecord')}
+          </button>
         </div>
       )}
 
