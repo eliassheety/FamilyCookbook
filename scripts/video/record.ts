@@ -489,39 +489,39 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const filtersBtn = page.getByRole('button', { name: new RegExp(labels.filters) }).first();
-        await tap(page, filtersBtn, 550);
+        await tap(page, filtersBtn, 400);
 
         const sheet = page.locator('.filter-sheet');
         await sheet.waitFor({ state: 'visible', timeout: 10_000 });
         const vegChip = sheet.getByRole('button', { name: new RegExp(labels.vegetarian) }).first();
-        await tap(page, vegChip, 480);
+        await tap(page, vegChip, 380);
         const quickChip = sheet.getByRole('button', { name: new RegExp(labels.quick) }).first();
-        await tap(page, quickChip, 480);
+        await tap(page, quickChip, 380);
 
         const applyBtn = sheet.locator('footer .btn-primary, .modal-foot .btn-primary, .btn-primary').last();
-        await tap(page, applyBtn, 600);
+        await tap(page, applyBtn, 450);
 
         const firstCardChips = page.locator('.recipe-card .card-tags, .recipe-card .chips, .recipe-card').first();
-        await spotlight(firstCardChips, 800);
+        await spotlight(firstCardChips, 600);
 
         const searchInput = page.locator('.search input[type="search"]').first();
-        await tap(page, searchInput, 260);
-        await searchInput.pressSequentially(labels.searchHummus, { delay: 70 });
-        await sleep(550);
+        await tap(page, searchInput, 220);
+        await searchInput.pressSequentially(labels.searchHummus, { delay: 60 });
+        await sleep(380);
 
         const hummusCard = page.locator('a.recipe-card[href="/r/hummus"]').first();
-        await tap(page, hummusCard, 700);
+        await tap(page, hummusCard, 520);
         await page.waitForSelector('.recipe-title', { timeout: 10_000 });
 
-        await spotlight(page.locator('.byline').first(), 650);
+        await spotlight(page.locator('.byline').first(), 500);
 
         const moreServingsBtn = page.locator('.stepper button').last();
-        await tap(page, moreServingsBtn, 580);
-        await tap(page, moreServingsBtn, 580);
+        await tap(page, moreServingsBtn, 440);
+        await tap(page, moreServingsBtn, 440);
 
-        await smoothScrollToTop(page, 650);
+        await smoothScrollToTop(page, 520);
         const favBtn = page.locator('.hero-actions button[aria-pressed]').first();
-        await tap(page, favBtn, 520);
+        await tap(page, favBtn, 360);
 
         await waitUntil(s0, target);
         const clipEndSec = (Date.now() - tRecStart) / 1000;
@@ -529,37 +529,38 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         console.log(`[video:rec] ${lang}/filters_recipe: ${(clipEndSec - clipStartSec).toFixed(2)}s (target ${target}s)`);
       }
 
-      // ── Scene 3: Switch recipe language (EN ↔ AR ↔ DE) + scroll smoothly to Original pages (handwritten page) ──
+      // ── Scene 3: Switch recipe language mirroring spoken order (EN: DE → AR → EN; AR: EN → DE → AR) + Original pages ──
       {
         const target = voiceMeta.scenes.languages.sceneSec;
         const s0 = Date.now();
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const langSwitch = page.locator('.recipe-lang');
-        await smoothIntoView(langSwitch, 450);
-        await sleep(220);
-        if (lang === 'en') {
-          await tap(page, langSwitch.locator('button[lang="ar"]'), 1000);
-          await tap(page, langSwitch.locator('button[lang="de"]'), 800);
-          await tap(page, langSwitch.locator('button[lang="en"]'), 650);
-        } else {
-          await tap(page, langSwitch.locator('button[lang="en"]'), 1000);
-          await tap(page, langSwitch.locator('button[lang="de"]'), 800);
-          await tap(page, langSwitch.locator('button[lang="ar"]'), 650);
-        }
+        await smoothIntoView(langSwitch, 380);
+
+        // Spoken order:
+        // - EN: "English, German and Arabic" → already on EN, tap DE (~1.7s), then AR (~2.7s), then back to EN (~4.1s)
+        // - AR: "بالعربي والإنكليزي والألماني" → already on AR, tap EN (~1.7s), then DE (~2.7s), then back to AR (~4.1s)
+        const [firstCode, secondCode, backCode] = lang === 'en' ? (['de', 'ar', 'en'] as const) : (['en', 'de', 'ar'] as const);
+        await waitUntil(s0, 1.15);
+        await tap(page, langSwitch.locator(`button[lang="${firstCode}"]`), 350);
+        await waitUntil(s0, 2.2);
+        await tap(page, langSwitch.locator(`button[lang="${secondCode}"]`), 450);
+        await waitUntil(s0, 3.55);
+        await tap(page, langSwitch.locator(`button[lang="${backCode}"]`), 240);
 
         const origHeading = page.getByRole('heading', { name: labels.originalPhotos }).first();
         if (await origHeading.isVisible().catch(() => false)) {
-          await smoothIntoView(origHeading, 750);
-          await sleep(250);
+          await smoothIntoView(origHeading, 650);
+          await sleep(160);
           const origThumb = origHeading.locator('..').locator('button, img').first();
           if (await origThumb.isVisible().catch(() => false)) {
-            await tap(page, origThumb, 1150);
+            await tap(page, origThumb, 950);
             const closeLb = page.locator('.lightbox button, [role="dialog"] button').first();
-            if (await closeLb.isVisible().catch(() => false)) await tap(page, closeLb, 320);
+            if (await closeLb.isVisible().catch(() => false)) await tap(page, closeLb, 220);
           }
         } else {
-          await smoothScroll(page, 500, 900);
+          await smoothScroll(page, 500, 800);
         }
 
         await waitUntil(s0, target);
@@ -575,37 +576,35 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const addNav = page.locator('.bottom-nav a[href="/import"]').first();
-        await tap(page, addNav, 500);
+        await tap(page, addNav, 350);
         await page.waitForSelector('.choice-grid', { timeout: 10_000 });
 
         const photosTab = page.getByRole('tab', { name: labels.tabPhotos }).first();
-        await tap(page, photosTab, 500);
+        await tap(page, photosTab, 350);
 
         const fileInput = page.locator('input[type="file"]').first();
         await fileInput.setInputFiles(join(ASSETS_DIR, 'notebook_page.jpg'));
-        await sleep(1050);
+        await sleep(750);
 
         const submitBtn = page.locator('form button[type="submit"]').first();
-        await tap(page, submitBtn, 380);
+        await tap(page, submitBtn, 260);
 
         await page.waitForURL(/\/drafts\/([^/?#]+)/, { timeout: 20_000 });
         const match = page.url().match(/\/drafts\/([^/?#]+)/);
         if (!match) throw new Error(`Expected /drafts/:id URL, got ${page.url()}`);
         const draftId = match[1];
 
-        await sleep(1100);
+        await sleep(850);
         await stubKaakDraftReady(draftId);
 
         await page.waitForSelector('.recipe-editor, form .btn-primary', { timeout: 15_000 });
-        await sleep(800);
-
-        await smoothScroll(page, 460, 1050);
         await sleep(550);
-        await smoothScroll(page, 420, 950);
-        await sleep(450);
+
+        await smoothScroll(page, 540, 1150);
+        await sleep(320);
 
         const saveBtn = page.getByRole('button', { name: labels.saveRecipe }).first();
-        await tap(page, saveBtn, 850);
+        await tap(page, saveBtn, 550);
         await page.waitForURL(/\/r\//, { timeout: 15_000 });
 
         await waitUntil(s0, target);
@@ -715,18 +714,18 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
 
         const banner = iosPage.locator('.install-banner').first();
         await banner.waitFor({ state: 'visible', timeout: 10_000 });
-        await spotlight(banner, 900);
+        await spotlight(banner, 700);
 
         const installBtn = banner.getByRole('button', { name: labels.installButton }).first();
-        await tap(iosPage, installBtn, 550);
+        await tap(iosPage, installBtn, 450);
 
         const steps = iosPage.locator('.howto li');
         await steps.first().waitFor({ state: 'visible', timeout: 10_000 });
         const count = await steps.count();
-        const perStepMs = Math.max(1200, Math.floor(((target - 3.6) * 1000) / Math.max(1, count)));
+        const perStepMs = Math.max(950, Math.floor(((target - 3.2) * 1000) / Math.max(1, count)));
         for (let i = 0; i < count; i++) {
           await spotlight(steps.nth(i), perStepMs);
-          await sleep(140);
+          await sleep(120);
         }
 
         await waitUntil(s0, target);

@@ -12,14 +12,14 @@ export const TTS_VOICES: Record<VideoLang, { voiceName: string; style: string; l
     voiceName: 'Sulafat',
     languageCode: 'en-US',
     style:
-      'Warm, calm, friendly, unhurried family-kitchen narrator — natural and conversational, not fast or salesy.',
+      'Warm, calm, friendly family-kitchen narrator speaking at a steady, even, unhurried pace from start to finish — clear and conversational, never rushing or accelerating.',
   },
   ar: {
     voiceName: 'Sulafat',
     // Omit languageCode for Arabic (Gemini 3.8 auto-detects Arabic; ar-LB is not an official BCP-47 code
     // in Gemini TTS and risks HTTP 400). Use a clear Beirut persona + pronunciation cues in speechMetadata.style.
     style:
-      'Warm, calm, welcoming host from Beirut speaking natural everyday Lebanese Arabic — soft glottal stop for ق, Beiruti vowels and cadence, never Modern Standard Arabic (Fusha). Unhurried family tone; pronounce English names like Family Cookbook and Safari naturally.',
+      'Warm, calm, welcoming host from Beirut speaking natural everyday Lebanese Arabic at a steady, even, unhurried pace throughout — soft glottal stop for ق, Beiruti vowels and cadence, never Modern Standard Arabic (Fusha) and never rushing. Pronounce English names like Family Cookbook and Safari naturally.',
   },
 };
 
@@ -84,8 +84,8 @@ export const SCENES: VideoScene[] = [
   },
   {
     id: 'filters_recipe',
-    targetSec: 16,
-    minSec: 14.5,
+    targetSec: 15,
+    minSec: 13.0,
     leadSec: 0.3,
     tailSec: 0.8,
     vo: {
@@ -131,8 +131,8 @@ export const SCENES: VideoScene[] = [
   },
   {
     id: 'languages',
-    targetSec: 8,
-    minSec: 7.5,
+    targetSec: 7.5,
+    minSec: 7.0,
     leadSec: 0.3,
     tailSec: 0.6,
     vo: {
@@ -168,8 +168,8 @@ export const SCENES: VideoScene[] = [
   },
   {
     id: 'photo_import',
-    targetSec: 13.5,
-    minSec: 12.5,
+    targetSec: 9.5,
+    minSec: 8.8,
     leadSec: 0.3,
     tailSec: 0.8,
     vo: {
@@ -269,8 +269,8 @@ export const SCENES: VideoScene[] = [
   },
   {
     id: 'install_ios',
-    targetSec: 9.5,
-    minSec: 9.0,
+    targetSec: 8.5,
+    minSec: 7.2,
     leadSec: 0.3,
     tailSec: 0.6,
     vo: {

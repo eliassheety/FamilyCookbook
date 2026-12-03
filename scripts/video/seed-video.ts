@@ -203,6 +203,8 @@ export async function seedVideoOverlay(): Promise<void> {
  */
 export async function stubKaakDraftReady(draftId: string): Promise<void> {
   const kaakResult = {
+    isRecipe: true,
+    warnings: [],
     originalLanguage: 'en',
     text: {
       original: {

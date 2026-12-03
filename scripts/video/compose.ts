@@ -573,7 +573,7 @@ export async function composeVideo(
   };
   const sampleSpecs: [string, number][] = [
     [`sample-1-filters-${lang}.png`, sampleAt('filters_recipe', 3.0)],
-    [`sample-2-recipe-${lang}.png`, sampleAt('filters_recipe', 13.5)],
+    [`sample-2-recipe-${lang}.png`, sampleAt('filters_recipe', 11.8)],
     [`sample-3-ios-install-${lang}.png`, sampleAt('install_ios', 3.2)],
   ];
   const sampleFrames: string[] = [];
