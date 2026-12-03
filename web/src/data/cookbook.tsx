@@ -23,18 +23,6 @@ interface CookbookData {
 }
 
 const Ctx = createContext<CookbookData | null>(null);
-const LABELS_CACHE = 'fkb.labels';
-
-function readCachedLabels(): LabelDoc[] {
-  try {
-    const raw = localStorage.getItem(LABELS_CACHE);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as LabelDoc[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 export function CookbookProvider({ children }: { children: ReactNode }) {
   const { user } = useMemberSession();
@@ -42,9 +30,8 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
   const isSingleRecipeEntry = /^\/r\/[^/]+$/.test(pathname);
   const [recipes, setRecipes] = useState<RecipeDoc[]>([]);
   const [recipesLoaded, setLoaded] = useState(false);
-  const [labels, setLabels] = useState<LabelDoc[]>(readCachedLabels);
-  const [labelsLoaded, setLabelsLoaded] = useState(() => labels.length > 0);
-  const labelsSigRef = useRef(labels.length ? JSON.stringify(labels) : '');
+  const [labels, setLabels] = useState<LabelDoc[]>([]);
+  const [labelsLoaded, setLabelsLoaded] = useState(false);
   const [members, setMembers] = useState<(Member & { id: string })[]>([]);
   const [users, setUsers] = useState<Map<string, UserProfile>>(new Map());
   const [favoriteIds, setFavs] = useState<Set<string>>(new Set());
@@ -68,17 +55,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
       onSnapshot(
         collection(db, 'labels'),
         (s) => {
-          const next = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LabelDoc, 'id'>) }));
-          const sig = JSON.stringify(next);
-          if (sig !== labelsSigRef.current) {
-            labelsSigRef.current = sig;
-            setLabels(next);
-            try {
-              localStorage.setItem(LABELS_CACHE, sig);
-            } catch {
-              /* ignore quota errors */
-            }
-          }
+          setLabels(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<LabelDoc, 'id'>) })));
           setLabelsLoaded(true);
         },
         (e) => {

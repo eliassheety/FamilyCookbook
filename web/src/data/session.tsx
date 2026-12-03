@@ -30,7 +30,6 @@ export interface Session {
 
 const Ctx = createContext<Session | null>(null);
 const MEMBER_CACHE = 'fkb.member';
-const LABELS_CACHE = 'fkb.labels';
 /** Set while a redirect sign-in is under way, so the result is only fetched when there is one. */
 const REDIRECT_PENDING = 'fkb.redirectPending';
 
@@ -87,13 +86,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         (snap) => {
           if (!snap.exists()) {
             localStorage.removeItem(MEMBER_CACHE);
-            localStorage.removeItem(LABELS_CACHE);
             setMember(null);
             setStatus('noAccess');
             return;
           }
           const m = snap.data() as Member;
-          localStorage.setItem(MEMBER_CACHE, JSON.stringify({ key, role: m.role, displayName: m.displayName }));
+          const nextCached = JSON.stringify({ key, role: m.role, displayName: m.displayName });
+          if (localStorage.getItem(MEMBER_CACHE) !== nextCached) localStorage.setItem(MEMBER_CACHE, nextCached);
           // Avoid a full-tree re-render right during LCP if the live doc matches the cached member fields.
           // Note: intentionally compares only email/role/displayName (the Member fields read via useSession());
           // extend this check if a consumer later relies on live updates to uid/addedBy/addedAt.
@@ -113,7 +112,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             if (!unsubProfile) unsubProfile = watchProfile(u, setProfile);
           } else {
             localStorage.removeItem(MEMBER_CACHE);
-            localStorage.removeItem(LABELS_CACHE);
             setMember(null);
             setStatus('noAccess');
           }
@@ -142,7 +140,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     localStorage.removeItem(MEMBER_CACHE);
-    localStorage.removeItem(LABELS_CACHE);
     await fbSignOut(auth);
   }, []);
 
