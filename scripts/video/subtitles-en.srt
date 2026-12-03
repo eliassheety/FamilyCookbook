@@ -1,0 +1,63 @@
+1
+00:00:00,400 --> 00:00:05,510
+This is our Family Cookbook —
+all the family's recipes in one place.
+
+2
+00:00:06,162 --> 00:00:10,772
+Every recipe is sorted automatically
+with labels — like vegetarian or quick —
+
+3
+00:00:10,792 --> 00:00:14,115
+so you find the right one in seconds.
+
+4
+00:00:14,135 --> 00:00:19,272
+Open it, change the servings —
+the amounts adjust automatically.
+
+5
+00:00:20,663 --> 00:00:24,103
+Every recipe comes in English,
+German and Arabic —
+
+6
+00:00:24,123 --> 00:00:27,203
+and the original is always there too.
+
+7
+00:00:28,164 --> 00:00:31,680
+New recipe? Just take a photo
+from a book or notebook —
+
+8
+00:00:31,700 --> 00:00:34,844
+the AI reads the rest.
+
+9
+00:00:40,676 --> 00:00:44,636
+Or share a link —
+or simply say the recipe out loud.
+
+10
+00:00:45,877 --> 00:00:50,381
+On Android, tap “Install app”
+and follow the quick menu steps.
+
+11
+00:00:50,401 --> 00:00:54,827
+Then you can share recipes here
+from any app.
+
+12
+00:00:56,322 --> 00:00:59,302
+On iPhone, open the page in Safari,
+
+13
+00:00:59,322 --> 00:01:02,572
+tap Share, then “Add to Home Screen”.
+
+14
+00:01:05,378 --> 00:01:07,988
+And off you go — enjoy your meal!
