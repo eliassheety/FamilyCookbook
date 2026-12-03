@@ -9,7 +9,7 @@ name: Deploy
 #   GMAIL_APP_PASSWORD  – Gmail app password
 # They are copied into Google Secret Manager on each deploy. Until set, a placeholder is used:
 # the app works, but AI import and emails are switched off.
-# Optional variable INITIAL_ADMINS (comma-separated emails who may claim admin first).
+# Optional variable INITIAL_ADMINS (comma-separated emails who may claim admin first; empty = nobody, fine once an admin exists).
 on:
   push:
     branches: [main]
@@ -143,7 +143,7 @@ jobs:
       - name: Function parameters
         run: |
           {
-            printf 'INITIAL_ADMINS=%s\n' "${{ vars.INITIAL_ADMINS || 'eliassheety@gmail.com' }}"
+            printf 'INITIAL_ADMINS=%s\n' "${{ vars.INITIAL_ADMINS }}"
             printf 'APP_URL=%s\n' "${{ vars.APP_URL || 'https://familycookbook-28a20.web.app' }}"
             printf 'AI_MODEL=%s\n' "${{ vars.AI_MODEL || 'claude-sonnet-5-5' }}"
             printf 'AI_MODEL_FAST=%s\n' "${{ vars.AI_MODEL_FAST || 'claude-haiku-5-5' }}"

@@ -2,7 +2,7 @@
 
 ## Already done (30 Nov 2026)
 Firebase project **FamilyCookbook** (`familycookbook-28a20`), Blaze plan with budget:
-- Authentication: Google sign-in + **Email/Password → Email link (passwordless sign-in)** on (public name "Familienkochbuch", support email eliassheety@gmail.com).
+- Authentication: Google sign-in + **Email/Password → Email link (passwordless sign-in)** on (public name "Familienkochbuch", support email = the admin's Gmail).
 - Firestore: `europe-west3` (Frankfurt), production mode, weekly native backup on Sundays (kept 98 days).
 - Storage: bucket `familycookbook-28a20.firebasestorage.app` in `EUROPE-WEST3`.
 - Web app "Familienkochbuch Web" registered, with Hosting.
@@ -41,7 +41,7 @@ Until then the app runs, but AI import and emails are off (recipes can still be 
 
 ### 4. Optional: more first admins
 GitHub → Settings → Secrets and variables → Actions → **Variables** → `INITIAL_ADMINS` = `you@gmail.com,other@gmail.com`.
-Default is `eliassheety@gmail.com`. After the first admin exists, promote people in the app's Admin screen instead.
+Set it to your admin email before the first deploy (no default, so no email lives in the repo). After the first admin exists, promote people in the app's Admin screen instead.
 
 ## If a deploy fails with a permission error about service agents
 The log prints the exact `gcloud projects add-iam-policy-binding …` lines needed. Add those roles in Google Cloud → IAM
