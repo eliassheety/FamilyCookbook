@@ -1,8 +1,8 @@
-# Video "Family Cookbook in 70 seconds": brief for Antigravity
+# Video "Family Cookbook in 75 seconds": brief for Antigravity
 
 **Owner:** Elias · **Producer:** Antigravity (Gemini) · **Script:** Claude
 
-**One** short showcase video, **about 70 seconds (max. 75 s)**, in **two versions: English and Arabic (Lebanese)**. The app is simply used, in one continuous flow, with a few short spoken sentences on top. No tutorial, no chapters.
+**One** short showcase video, **about 75 seconds (max. 80 s)**, in **two versions: English and Arabic (Lebanese)**. The app is simply used, in one continuous flow, with a few short spoken sentences on top. No tutorial, no chapters.
 
 ## Rules
 - **Only the emulator with invented demo data** (extend `web/e2e/seed.ts`: hummus, tabbouleh, Wiener Schnitzel, Kaiserschmarrn, ka'ak with nice CC0 or self-made photos). No real family data.
@@ -11,11 +11,11 @@
 
 ## Format
 - **Portrait 1080×1920**, app recording in a simple phone frame on a calm background in the app theme's colours.
-- **≈ 70 s (max. 75 s)** per version, H.264 `-preset veryfast -crf 23`, AAC, `+faststart`, **≤ 15 MB** (for WhatsApp).
+- **≈ 75 s (max. 80 s)** per version, H.264 `-preset veryfast -crf 23`, AAC, `+faststart`, **≤ 15 MB** (for WhatsApp).
 - **Subtitles burned in** (large, max. 2 lines; Arabic right to left in an Arabic font such as Noto Naskh Arabic), plus separate `.srt` files.
 - Visible **tap circle** at every tap. Smooth but not hectic: about 0.5 s pause after each tap.
 - Music: none, or very quiet and royalty-free.
-- Output: `family-cookbook-70s-en.mp4`, `family-cookbook-70s-ar.mp4`.
+- Output: `family-cookbook-75s-en.mp4`, `family-cookbook-75s-ar.mp4`.
 
 ## Pipeline
 1. Playwright against the emulator + seed, like `web/e2e/run.ts`: Android Chrome UA at `412×915` (dpr 2.625) and iPhone Safari UA at `390×844` for the iPhone part. Record with `recordVideo`, **once per language**.
@@ -23,18 +23,18 @@
 3. ffmpeg: frame + video + voice + subtitles.
 4. One command for future updates: `npm run video -- --lang en|ar`.
 
-## Script (≈ 70 s)
+## Script (≈ 75 s)
 
 | Time | Picture (actions in the app) | VO English | VO Arabic (Lebanese) |
 |---|---|---|---|
 | 0–6 s | Home screen with recipe cards, slow scroll through the "New" strip | "This is our Family Cookbook — all the family's recipes in one place." | «هيدا كتاب طبخ العيلة – كل وصفات العيلة بمحل واحد.» |
-| 6–16 s | Search "Hummus" → open the recipe → photo, **"Added by"** → servings + → amounts change → tap the heart | "Search for a recipe, open it, change the servings — the amounts adjust automatically." | «دوّر عوصفة، افتحها، وغيّر عدد الحصص – والكميات بتتعدّل لحالها.» |
-| 16–24 s | Switch the recipe language (English version: EN → AR → back to EN; Arabic version: AR → EN → back to AR) → **"Show original"** / **«اعرض الأصل»** (handwritten page) | "Every recipe comes in English, German and Arabic — and the original is always there too." | «كل وصفة موجودة بالعربي والإنكليزي والألماني – والأصل دايماً معها.» |
-| 24–40 s | **"Add recipe"** / **«إضافة وصفة»** → **"Photos"** / **«صور»** → demo photo of a cookbook page → draft is read → ingredients and steps appear → **"Save"** / **«حفظ»** | "New recipe? Just take a photo of the page from a book or notebook — the AI reads the rest." | «عندك وصفة جديدة؟ صوّر الصفحة من الكتاب أو الدفتر – والباقي بيقراه الذكاء الاصطناعي.» |
-| 40–48 s | Back in "Add a recipe" → briefly highlight **"Link or text"** / **«رابط أو نص»** and **"Speak it"** / **«احكي الوصفة»** (no full flow) | "Or share a link — or simply say the recipe out loud." | «أو شارك رابط – أو احكي الوصفة بصوتك وبس.» |
-| 48–58 s | **Installing on Android:** Android Chrome UA. Show the banner **"Install Family Cookbook"** / **«ثبّت Family Cookbook»** → tap **"Install app"** / **«تثبيت التطبيق»** → the in-app steps (`install.androidSteps`) appear; highlight each for about 2 s. Then the Android phone clip from Elias (see below). | "To use it like an app on Android, tap 'Install app' and confirm. After that, you can share recipes here from any app." | «لتستعمله متل أي تطبيق عالأندرويد، اكبس «تثبيت التطبيق» وأكّد. وبعدها فيك تشارك وصفات لهون من أي تطبيق.» |
-| 58–68 s | **Installing on iPhone:** cut to the iPhone Safari UA. Banner → **"Install app"** → the iOS steps (`install.iosSteps`) appear: share icon → "Add to Home Screen" → "Add", highlighting each step. Then the iPhone phone clip. | "On iPhone, open the page in Safari, tap the Share button, then 'Add to Home Screen'." | «عالآيفون، افتح الصفحة بـ Safari، اكبس على زر المشاركة، وبعدين «إضافة إلى الشاشة الرئيسية».» |
-| 68–72 s | End card: app icon on a home screen + "Family Cookbook" (Arabic version also «كتاب طبخ العيلة») | "And off you go — enjoy your meal!" | «ويلّا – صحتين وعافية!» |
+| 6–22 s | Tap **"Filters"** / **«الفلاتر»** → the label groups appear → choose **"Vegetarian"** / **«نباتي»** and **"Quick"** / **«سريعة»** → fewer cards; briefly highlight the labels on a card. Then search "Hummus" → open the recipe → photo, **"Added by"** → servings + → amounts change → tap the heart | "Every recipe is sorted automatically with labels — like vegetarian or quick — so you find the right one in seconds. Open it, change the servings — the amounts adjust automatically." | «كل وصفة بتتصنّف أوتوماتيكياً بتصنيفات – متل نباتي أو سريعة – وهيك بتلاقي اللي بدّك ياه بثواني. افتحها، وغيّر عدد الحصص – والكميات بتتعدّل لحالها.» |
+| 22–30 s | Switch the recipe language (English version: EN → AR → back to EN; Arabic version: AR → EN → back to AR) → **"Show original"** / **«اعرض الأصل»** (handwritten page) | "Every recipe comes in English, German and Arabic — and the original is always there too." | «كل وصفة موجودة بالعربي والإنكليزي والألماني – والأصل دايماً معها.» |
+| 30–44 s | **"Add recipe"** / **«إضافة وصفة»** → **"Photos"** / **«صور»** → demo photo of a cookbook page → draft is read → ingredients and steps appear → **"Save"** / **«حفظ»** | "New recipe? Just take a photo of the page from a book or notebook — the AI reads the rest." | «عندك وصفة جديدة؟ صوّر الصفحة من الكتاب أو الدفتر – والباقي بيقراه الذكاء الاصطناعي.» |
+| 44–50 s | Back in "Add a recipe" → briefly highlight **"Link or text"** / **«رابط أو نص»** and **"Speak it"** / **«احكي الوصفة»** (no full flow) | "Or share a link — or simply say the recipe out loud." | «أو شارك رابط – أو احكي الوصفة بصوتك وبس.» |
+| 50–60 s | **Installing on Android:** Android Chrome UA. Show the banner **"Install Family Cookbook"** / **«ثبّت Family Cookbook»** → tap **"Install app"** / **«تثبيت التطبيق»** → the in-app steps (`install.androidSteps`) appear; highlight each for about 2 s. Then the Android phone clip from Elias (see below). | "To use it like an app on Android, tap 'Install app' and confirm. After that, you can share recipes here from any app." | «لتستعمله متل أي تطبيق عالأندرويد، اكبس «تثبيت التطبيق» وأكّد. وبعدها فيك تشارك وصفات لهون من أي تطبيق.» |
+| 60–70 s | **Installing on iPhone:** cut to the iPhone Safari UA. Banner → **"Install app"** → the iOS steps (`install.iosSteps`) appear: share icon → "Add to Home Screen" → "Add", highlighting each step. Then the iPhone phone clip. | "On iPhone, open the page in Safari, tap the Share button, then 'Add to Home Screen'." | «عالآيفون، افتح الصفحة بـ Safari، اكبس على زر المشاركة، وبعدين «إضافة إلى الشاشة الرئيسية».» |
+| 70–75 s | End card: app icon on a home screen + "Family Cookbook" (Arabic version also «كتاب طبخ العيلة») | "And off you go — enjoy your meal!" | «ويلّا – صحتين وعافية!» |
 
 The installation part is deliberately a bit more detailed (≈ 20 s), because it's the step where most people get stuck.
 
@@ -48,7 +48,7 @@ Playwright can't record the system dialogs. Elias records with his phone's built
 Notifications off. **Without the clips:** only the in-app steps with highlighting, then the end card. Don't fake the system dialogs.
 
 ## Acceptance
-- [ ] Two videos (en, ar), each ≈ 70 s (max. 75 s), ≤ 15 MB, portrait, subtitles legible on a 360 px phone.
+- [ ] Two videos (en, ar), each ≈ 75 s (max. 80 s), ≤ 15 MB, portrait, subtitles legible on a 360 px phone.
 - [ ] Demo data only; every label mentioned is visible exactly when it is spoken.
 - [ ] Arabic version: UI right to left, Lebanese voice, subtitles right to left; text approved by Elias.
 - [ ] Release link + 3 sample frames per language in the PR.
