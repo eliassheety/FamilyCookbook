@@ -1,6 +1,5 @@
 import { useEffect, useState, type ImgHTMLAttributes } from 'react';
-import { getDownloadURL, ref } from 'firebase/storage';
-import { storage } from '../firebase';
+import { fetchStorageDownloadUrl } from '../firebase';
 
 const CACHE_KEY = 'fkb.urls';
 const memory = new Map<string, string>(Object.entries(JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}') as Record<string, string>));
@@ -33,7 +32,7 @@ export function resolveImageUrl(path: string): Promise<string> {
   if (hit) return Promise.resolve(hit);
   let p = pending.get(path);
   if (!p) {
-    p = getDownloadURL(ref(storage, path)).then((url) => {
+    p = fetchStorageDownloadUrl(path).then((url) => {
       memory.set(path, url);
       persist();
       pending.delete(path);

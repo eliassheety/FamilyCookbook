@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { Lang } from '@shared/types';
@@ -43,7 +44,7 @@ export function RecipeThumb({
   return <DishArt dish={dish} tone={tone} />;
 }
 
-export function RecipeCard({
+export const RecipeCard = memo(function RecipeCard({
   recipe,
   layout = 'grid',
   unseen = false,
@@ -118,4 +119,4 @@ export function RecipeCard({
       </div>
     </Link>
   );
-}
+});

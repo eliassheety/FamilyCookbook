@@ -73,8 +73,8 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            // The Functions SDK stays out of this startup chunk: it's loaded on first call (src/firebase.ts).
-            { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/](?!functions)/ },
+            // The Functions and Storage SDKs stay out of this startup chunk: loaded lazily on first call/upload (src/firebase.ts).
+            { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/](?!functions|storage)/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler|i18next|react-i18next)[\\/]/ },
             { name: 'ui', test: /src[\\/]components[\\/](States|Icon|Layout|Toast|Modal|InstallApp)\./ },
             { name: 'recipe-core', test: /src[\\/](lib[\\/](filter|recipeText|image|seen)|components[\\/](StorageImage|LabelChip))\./ },

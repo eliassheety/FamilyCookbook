@@ -35,6 +35,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
   const [members, setMembers] = useState<(Member & { id: string })[]>([]);
   const [users, setUsers] = useState<Map<string, UserProfile>>(new Map());
   const [favoriteIds, setFavs] = useState<Set<string>>(new Set());
+  const favSigRef = useRef('');
   const [openDrafts, setDrafts] = useState<DraftDoc[]>([]);
   const [draftsLoaded, setDraftsLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +48,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
   }, [fullSyncReady, isSingleRecipeEntry]);
 
   // Subscribe in one batch when fullSyncReady (Home) so Firestore multiplexes all core targets in a single Listen round-trip.
-  // On direct /r/:id entry, subscribe only to tiny labels + favorites first, then start the full cookbook after 600 ms.
+  // On direct /r/:id entry, subscribe only to tiny labels + favorites first, then start the full cookbook after 2.2 s.
   useEffect(() => {
     const onErr = (e: Error) => setError(e.message);
     const unsubs: (() => void)[] = [
@@ -62,7 +63,18 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
           setLabelsLoaded(true);
         },
       ),
-      onSnapshot(collection(db, 'users', user.uid, 'favorites'), (s) => setFavs(new Set(s.docs.map((d) => d.id))), onErr),
+      onSnapshot(
+        collection(db, 'users', user.uid, 'favorites'),
+        (s) => {
+          const ids = s.docs.map((d) => d.id).sort();
+          const sig = ids.join(',');
+          if (sig !== favSigRef.current) {
+            favSigRef.current = sig;
+            setFavs(new Set(ids));
+          }
+        },
+        onErr,
+      ),
     ];
     let secondaryTimer: ReturnType<typeof setTimeout> | null = null;
     let fullSyncTimer: ReturnType<typeof setTimeout> | null = null;

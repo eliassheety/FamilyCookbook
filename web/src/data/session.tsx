@@ -49,7 +49,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (sessionStorage.getItem(REDIRECT_PENDING)) {
       sessionStorage.removeItem(REDIRECT_PENDING);
-      getRedirectResult(auth, browserPopupRedirectResolver).catch(() => undefined);
+      prepareSignIn();
     }
     let unsubMember: (() => void) | undefined;
     let unsubProfile: (() => void) | undefined;
@@ -70,9 +70,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       let optimistic = false;
       try {
         const raw = localStorage.getItem(MEMBER_CACHE);
-        const parsed = raw ? (JSON.parse(raw) as { key?: string; role?: Member['role'] }) : null;
+        const parsed = raw ? (JSON.parse(raw) as { key?: string; role?: Member['role']; displayName?: string }) : null;
         if (parsed?.key === key && (parsed.role === 'admin' || parsed.role === 'member')) {
-          setMember({ email: key, role: parsed.role, addedAt: new Date() });
+          setMember({ email: key, role: parsed.role, displayName: parsed.displayName, addedAt: new Date() });
           setStatus('member');
           unsubProfile = watchProfile(u, setProfile);
           optimistic = true;
@@ -91,8 +91,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             return;
           }
           const m = snap.data() as Member;
-          localStorage.setItem(MEMBER_CACHE, JSON.stringify({ key, role: m.role }));
-          setMember(m);
+          const nextCached = JSON.stringify({ key, role: m.role, displayName: m.displayName });
+          if (localStorage.getItem(MEMBER_CACHE) !== nextCached) localStorage.setItem(MEMBER_CACHE, nextCached);
+          // Avoid a full-tree re-render right during LCP if the live doc matches the cached member fields.
+          // Note: intentionally compares only email/role/displayName (the Member fields read via useSession());
+          // extend this check if a consumer later relies on live updates to uid/addedBy/addedAt.
+          setMember((prev) =>
+            prev && prev.email === m.email && prev.role === m.role && (prev.displayName ?? '') === (m.displayName ?? '') ? prev : m,
+          );
           setStatus('member');
           if (!unsubProfile) unsubProfile = watchProfile(u, setProfile);
         },
@@ -100,7 +106,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // Non-members can't read the whitelist → permission-denied.
           const cached = localStorage.getItem(MEMBER_CACHE);
           if (err.code === 'unavailable' && cached && JSON.parse(cached).key === key) {
-            setMember({ email: key, role: JSON.parse(cached).role, addedAt: new Date() });
+            const p = JSON.parse(cached) as { role: Member['role']; displayName?: string };
+            setMember((prev) => (prev && prev.email === key && prev.role === p.role ? prev : { email: key, role: p.role, displayName: p.displayName, addedAt: new Date() }));
             setStatus('member');
             if (!unsubProfile) unsubProfile = watchProfile(u, setProfile);
           } else {

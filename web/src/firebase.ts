@@ -14,7 +14,7 @@ import {
   connectFirestoreEmulator,
   type Firestore,
 } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator, type FirebaseStorage } from 'firebase/storage';
+import type { FirebaseStorage } from 'firebase/storage';
 import type { Functions } from 'firebase/functions';
 import type { Callables } from '@shared/types';
 import { FUNCTIONS_REGION } from './config';
@@ -22,7 +22,7 @@ import { FUNCTIONS_REGION } from './config';
 let app: FirebaseApp;
 export let auth: Auth;
 export let db: Firestore;
-export let storage: FirebaseStorage;
+let storageBucket = '';
 
 const CONFIG_CACHE_KEY = 'fkb.firebaseConfig';
 
@@ -74,8 +74,12 @@ async function loadConfig(): Promise<FirebaseOptions> {
   throw new Error('Firebase config not found. Deploy to Firebase Hosting or create web/.env.local (see .env.example).');
 }
 
+const emulatorPort = (v: string | undefined, d: number) => Number(v) || d; // e2e may shift ports (E2E_PORT_OFFSET)
+const useEmulators = () => import.meta.env.VITE_USE_EMULATORS === 'true';
+
 export async function initFirebase(): Promise<void> {
   const cfg = await loadConfig();
+  storageBucket = cfg.storageBucket ?? '';
   app = initializeApp(cfg);
   // Like getAuth(), but without registering the popup/redirect resolver: on phones getAuth() loads
   // Google's sign-in iframe (apis.google.com) on *every* start, even for members who are long signed in.
@@ -85,14 +89,11 @@ export async function initFirebase(): Promise<void> {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     ignoreUndefinedProperties: true,
   });
-  storage = getStorage(app);
 
-  if (import.meta.env.VITE_USE_EMULATORS === 'true') {
+  if (useEmulators()) {
     const host = location.hostname;
-    const port = (v: string | undefined, d: number) => Number(v) || d; // e2e may shift ports (E2E_PORT_OFFSET)
-    connectAuthEmulator(auth, `http://${host}:${port(import.meta.env.VITE_EMULATOR_AUTH_PORT, 9099)}`, { disableWarnings: true });
-    connectFirestoreEmulator(db, host, port(import.meta.env.VITE_EMULATOR_FIRESTORE_PORT, 8080));
-    connectStorageEmulator(storage, host, port(import.meta.env.VITE_EMULATOR_STORAGE_PORT, 9199));
+    connectAuthEmulator(auth, `http://${host}:${emulatorPort(import.meta.env.VITE_EMULATOR_AUTH_PORT, 9099)}`, { disableWarnings: true });
+    connectFirestoreEmulator(db, host, emulatorPort(import.meta.env.VITE_EMULATOR_FIRESTORE_PORT, 8080));
     // Test hook for automated UI checks against the emulators only.
     (window as unknown as Record<string, unknown>).__fkbEmulatorSignIn = async (email: string, password: string) => {
       const { signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } = await import('firebase/auth');
@@ -106,10 +107,61 @@ export async function initFirebase(): Promise<void> {
   }
 }
 
+/**
+ * Resolves a Firebase Storage download URL using the same REST metadata endpoint + Firebase ID token
+ * that firebase/storage's getDownloadURL uses, keeping the Storage SDK out of the startup bundle.
+ */
+export async function fetchStorageDownloadUrl(path: string): Promise<string> {
+  await auth.authStateReady();
+  const origin = useEmulators()
+    ? `http://${location.hostname}:${emulatorPort(import.meta.env.VITE_EMULATOR_STORAGE_PORT, 9199)}`
+    : 'https://firebasestorage.googleapis.com';
+  const base = `${origin}/v0/b/${encodeURIComponent(storageBucket)}/o/${encodeURIComponent(path)}`;
+  const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+  const headers: Record<string, string> = {};
+  if (idToken) headers.Authorization = `Firebase ${idToken}`;
+
+  const delays = [300, 900];
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    try {
+      const res = await fetch(base, { headers });
+      if (res.ok) {
+        const meta = (await res.json()) as { downloadTokens?: string };
+        const dlToken = meta.downloadTokens?.split(',')[0]?.trim();
+        if (!dlToken) throw new Error('Storage object has no download token');
+        return `${base}?alt=media&token=${encodeURIComponent(dlToken)}`;
+      }
+      // Retry only transient server/rate-limit errors; 401/403/404 are permanent.
+      if (res.status !== 429 && res.status < 500) throw new Error(`Storage metadata HTTP ${res.status}`);
+      lastErr = new Error(`Storage metadata HTTP ${res.status}`);
+    } catch (e) {
+      if (e instanceof Error && /^(Storage metadata HTTP 4(?!29)|Storage object has no download token)/.test(e.message)) throw e;
+      lastErr = e;
+    }
+    if (attempt < delays.length) await new Promise((r) => setTimeout(r, delays[attempt]));
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
+
+// The Storage SDK is loaded on first upload, not at startup (photo/audio uploads are user actions).
+let storageMod: Promise<typeof import('firebase/storage') & { storage: FirebaseStorage }> | null = null;
+function loadStorage() {
+  storageMod ??= import('firebase/storage').then((m) => {
+    const storage = m.getStorage(app);
+    if (useEmulators()) m.connectStorageEmulator(storage, location.hostname, emulatorPort(import.meta.env.VITE_EMULATOR_STORAGE_PORT, 9199));
+    return { ...m, storage };
+  });
+  return storageMod;
+}
+
+export async function uploadStorageBlob(path: string, blob: Blob, metadata?: { contentType?: string; cacheControl?: string }): Promise<void> {
+  const { storage, ref, uploadBytes } = await loadStorage();
+  await uploadBytes(ref(storage, path), blob, metadata);
+}
+
 /** Long-running AI callables (reprocessDraft, translateRecipe) run up to ~300 s server-side. */
 export const AI_CALL_TIMEOUT = 300_000;
-
-const useEmulators = () => import.meta.env.VITE_USE_EMULATORS === 'true';
 
 // The Functions SDK is loaded on first call, not at startup: callables are user actions (approve,
 // translate, …) and leaving the SDK out keeps the first screen's JavaScript small on phones.

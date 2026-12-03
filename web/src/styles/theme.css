@@ -1356,3 +1356,10 @@ html[data-text-size='large'] .nav-item {
   unicode-bidi: plaintext;
 }
 
+/* Neutral placeholder pills on a cold first visit to /r/:id before labels finish loading (avoids raw slug flash & CLS). */
+.chip-placeholder {
+  min-width: 5.5rem;
+  background: var(--surface-2);
+  border-color: transparent;
+}
+

@@ -241,7 +241,6 @@ export default function RecipeView() {
 
   if (!recipe && !recipesLoaded && !directHit) return <Spinner />;
   if (!recipe) return <NotFound text={t('recipe.notFound')} />;
-  if (recipe.labels.length > 0 && !labelsLoaded) return <Spinner />;
   if (recipe.deletedAt && !isAdmin) return <NotFound text={t('recipe.inTrash')} />;
 
   const choices = availableRecipeLangs(recipe);
@@ -398,11 +397,17 @@ export default function RecipeView() {
 
         {recipe.labels.length > 0 && (
           <div className="chips">
-            {recipe.labels.map((l) => (
-              <Link key={l} to={`/?l=${encodeURIComponent(l)}`} className="chip-link">
-                <LabelChip id={l} label={labelById.get(l)} />
-              </Link>
-            ))}
+            {labelsLoaded
+              ? recipe.labels.map((l) => (
+                  <Link key={l} to={`/?l=${encodeURIComponent(l)}`} className="chip-link">
+                    <LabelChip id={l} label={labelById.get(l)} />
+                  </Link>
+                ))
+              : recipe.labels.map((l) => (
+                  <span key={l} className="chip chip-placeholder" aria-hidden="true">
+                    &nbsp;
+                  </span>
+                ))}
           </div>
         )}
 

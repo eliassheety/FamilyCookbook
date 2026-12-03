@@ -1,9 +1,8 @@
 import {
   addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc,
 } from 'firebase/firestore';
-import { ref, uploadBytes } from 'firebase/storage';
 import type { Draft, ImportInput, Lang, Recipe, Suggestion, Visibility } from '@shared/types';
-import { AI_CALL_TIMEOUT, call, db, storage } from '../firebase';
+import { AI_CALL_TIMEOUT, call, db, uploadStorageBlob } from '../firebase';
 import { ImageDecodeError, compressImage, passThroughUpload } from '../lib/image';
 import { DISPLAY_JPEG_QUALITY, DISPLAY_MAX_EDGE, IMPORT_JPEG_QUALITY, IMPORT_MAX_EDGE } from '../config';
 
@@ -13,7 +12,7 @@ export type EditableRecipe = Pick<
 >;
 
 async function uploadJpeg(path: string, blob: Blob) {
-  await uploadBytes(ref(storage, path), blob, { contentType: blob.type || 'image/jpeg', cacheControl: 'public, max-age=31536000' });
+  await uploadStorageBlob(path, blob, { contentType: blob.type || 'image/jpeg', cacheControl: 'public, max-age=31536000' });
   return path;
 }
 
@@ -44,7 +43,7 @@ export async function createDraft(opts: {
       const pass = passThroughUpload(file);
       if (!pass) throw new ImageDecodeError((file as File).name ?? `#${i + 1}`);
       const path = `uploads/${opts.uid}/${draftRef.id}/${i}.${pass.ext}`;
-      await uploadBytes(ref(storage, path), pass.blob, { contentType: pass.contentType });
+      await uploadStorageBlob(path, pass.blob, { contentType: pass.contentType });
       imagePaths.push(path);
     }
   }
@@ -58,7 +57,7 @@ export async function createDraft(opts: {
       const info = normalizeUploadAudioType(blob);
       if (!info) throw new Error('Unsupported audio format.');
       const path = `uploads/${opts.uid}/${draftRef.id}/audio-${i}.${info.ext}`;
-      await uploadBytes(ref(storage, path), blob, { contentType: info.contentType });
+      await uploadStorageBlob(path, blob, { contentType: info.contentType });
       audioPaths.push(path);
     }
   }
