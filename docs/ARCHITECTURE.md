@@ -119,4 +119,4 @@ seeds realistic data (`e2e/seed.ts`), builds the production bundle with emulator
   Screenshots + per-screen findings: `web/e2e/artifacts/` (uploaded as a CI artifact).
 - **Performance** (`perf.ts`, Lighthouse mobile preset) for login, home, recipe, and the bundle budget (`bundle-size.ts`). Budgets: `e2e/budgets.json`
   (its `knownGaps` are temporary per-page allowances — shrink them, don't grow them).
-- CI: job `mobile-checks` (deploy waits for it; also runs for pushes to other branches).
+- CI: job `mobile-checks` runs on every branch push (`ci.yml`); `deploy.yml` verifies that the deployed tree matches a merged PR head with a green `mobile-checks` run and otherwise runs `mobile-checks` on `main` before deploying.

@@ -36,9 +36,54 @@ jobs:
       - run: npm --prefix web run typecheck
       - run: npm --prefix web test
 
-  # "Real phone" checks: layout at 360/412/768 px in de/en/ar + Lighthouse mobile budgets (web/e2e).
-  mobile-checks:
+  # Skip a duplicate ~19 min mobile-checks run on main ONLY when the exact deployed Git tree
+  # cryptographically matches a merged PR head whose ci.yml mobile-checks job already succeeded.
+  # If main moved ahead (different tree) or mobile-checks wasn't green, run mobile-checks here.
+  verify-mobile-checks:
     needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      skip: ${{ steps.gate.outputs.skip }}
+    steps:
+      - name: Check whether deployed tree already passed mobile-checks
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          MAIN_TREE=$(gh api "repos/$REPO/git/commits/$SHA" --jq '.tree.sha')
+          PR_HEADS=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.merged_at != null) | .head.sha] | unique | .[]' || true)
+          for PR_HEAD in $PR_HEADS; do
+            HEAD_TREE=$(gh api "repos/$REPO/git/commits/$PR_HEAD" --jq '.tree.sha' || true)
+            if [ "$HEAD_TREE" != "$MAIN_TREE" ]; then
+              echo "PR head $PR_HEAD tree ($HEAD_TREE) differs from main ($MAIN_TREE); cannot reuse."
+              continue
+            fi
+            RUN_IDS=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$PR_HEAD&status=completed" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success" and .event == "push") | .id] | .[]' || true)
+            for RUN_ID in $RUN_IDS; do
+              JOB_OK=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" \
+                --jq '[.jobs[] | select(.name == "mobile-checks" and .conclusion == "success")] | length' || echo 0)
+              if [ "${JOB_OK:-0}" -gt 0 ]; then
+                echo "Verified green mobile-checks in CI run $RUN_ID for identical tree $MAIN_TREE (PR head $PR_HEAD)."
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            done
+          done
+          echo "No green mobile-checks found for exact tree $MAIN_TREE; running mobile-checks on main."
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+  # Fallback "Real phone" checks when the deployed tree hasn't already passed mobile-checks.
+  mobile-checks:
+    needs: [check, verify-mobile-checks]
+    if: ${{ needs.verify-mobile-checks.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -61,12 +106,23 @@ jobs:
         if: always()
         with:
           name: mobile-checks-${{ github.run_id }}
-          path: web/e2e/artifacts
-          retention-days: 14
+          path: |
+            web/e2e/artifacts/screens
+            web/e2e/artifacts/lighthouse
+            web/e2e/artifacts/violations
+          retention-days: 5
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mobile-checks-debug-${{ github.run_id }}
+          path: web/e2e/artifacts/test-results
+          retention-days: 5
           if-no-files-found: ignore
 
   deploy:
-    needs: [check, mobile-checks]
+    needs: [check, verify-mobile-checks, mobile-checks]
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.verify-mobile-checks.result == 'success' && (needs.mobile-checks.result == 'success' || needs.mobile-checks.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
