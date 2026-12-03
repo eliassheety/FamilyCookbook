@@ -16,3 +16,8 @@ npm ci --prefix functions && npm ci --prefix web && npm ci --prefix tests/rules
 npm --prefix functions run typecheck && npm --prefix functions test
 npm --prefix web run typecheck && npm --prefix web test
 ```
+
+## Review loop (automated)
+- **Claude reviews every PR automatically** (`.github/workflows/claude-review.yml`) when it is opened and on every push, and posts one review titled "Review (Claude)" / "Re-review (Claude)" ending in a verdict line. Claude never pushes or merges.
+- **Antigravity fixes** review findings on the same branch — for now only when the owner comments `@antigravity fix` on the PR (planned: automatic, max. 2 fix rounds per PR, then the owner decides).
+- Only the owner merges. Merge only when the verdict is "OK to merge" and the push run's `mobile-checks` is green.

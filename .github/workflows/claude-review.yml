@@ -1,0 +1,64 @@
+# Automatic Claude code review on every PR (opened / new commits pushed).
+# Runs on the Anthropic API key (ANTHROPIC_API_KEY repo secret) — pay per use, not the Claude subscription.
+# Claude only reviews: it never pushes, merges or closes. Fixes are done by Antigravity (see antigravity-fix workflow / docs/AGENT_COLLABORATION.md).
+name: Claude Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh api:*),WebSearch"
+          prompt: |
+            You are the code reviewer for ${{ github.repository }}, PR #${{ github.event.pull_request.number }}
+            ("${{ github.event.pull_request.title }}", branch ${{ github.head_ref }} → ${{ github.base_ref }}).
+            You ONLY review. Never commit, push, merge, close or change settings.
+
+            1. Read CLAUDE.md and AGENTS.md — they are the review standard (mobile-first 360/412/768 px in de+ar,
+               no sideways-scrolling menus, tap targets >= 44 px, performance/bundle budgets, all UI strings in
+               de/en/ar with natural Lebanese Arabic, security-rules changes need tests, callables keep
+               invoker:'public', no secrets in the repo).
+            2. Read the PR description (gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }})
+               and the full diff: git diff origin/${{ github.base_ref }}...HEAD
+            3. If you reviewed this PR before (reviews containing "(Claude)" via
+               gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews),
+               focus on what changed since, and check whether your earlier points were addressed.
+            4. Look for real problems and verify each one in the code before reporting it: bugs and race
+               conditions, security/rules holes, data loss, privacy of family data (private recipes, voice
+               recordings), broken flows, missing tests, CLAUDE.md violations, UX problems for elderly users,
+               Arabic RTL/bidi. For third-party API or model names, web-search whether they are still current.
+               Don't pad the review with praise or speculation.
+            5. Post exactly ONE review:
+               gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews -f event=COMMENT -f body=...
+               Start the body with "## Review (Claude)" (or "## Re-review (Claude)" if you reviewed it before).
+               Group findings under "### Must fix" and "### Smaller" (omit empty groups).
+               End with exactly one verdict line: "**Verdict: OK to merge**" or "**Verdict: fix first**",
+               and note that the push run's mobile-checks must be green before merging.
+               Last line: 🤖 Generated with [Claude Code](https://claude.com/claude-code)
