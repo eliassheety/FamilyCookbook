@@ -1,5 +1,5 @@
 # Automatic Claude code review on every PR (opened / new commits pushed).
-# Runs on the Anthropic API key (ANTHROPIC_API_KEY repo secret) — pay per use, not the Claude subscription.
+# Runs on the Anthropic API key (ANTHROPIC_API_KEY repo secret), model Opus — pay per use, not the Claude subscription.
 # Claude only reviews: it never pushes, merges or closes. Fixes are done by Antigravity (see antigravity-fix workflow / docs/AGENT_COLLABORATION.md).
 name: Claude Review
 
@@ -33,7 +33,7 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           claude_args: |
-            --model claude-sonnet-5-5
+            --model claude-opus-5-5
             --max-turns 40
             --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(gh api:*),WebSearch"
           prompt: |
@@ -54,6 +54,10 @@ jobs:
                conditions, security/rules holes, data loss, privacy of family data (private recipes, voice
                recordings), broken flows, missing tests, CLAUDE.md violations, UX problems for elderly users,
                Arabic RTL/bidi. For third-party API or model names, web-search whether they are still current.
+               For third-party APIs, trust the vendor's own current reference docs (e.g. ai.google.dev for the
+               Gemini API, platform.claude.com for Claude) over wrappers, blogs or older model versions, and
+               match the exact model version the code uses. If you cannot confirm or refute an API detail,
+               list it under "Smaller" as a question to verify with a real call, not as "Must fix".
                Don't pad the review with praise or speculation.
             5. Post exactly ONE review:
                gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews -f event=COMMENT -f body=...
