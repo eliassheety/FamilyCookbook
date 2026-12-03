@@ -104,6 +104,7 @@ jobs:
         env: { CI: 'true' }
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: mobile-checks-${{ github.run_id }}
           path: |
@@ -114,6 +115,7 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: failure()
+        continue-on-error: true
         with:
           name: mobile-checks-debug-${{ github.run_id }}
           path: web/e2e/artifacts/test-results
