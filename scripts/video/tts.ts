@@ -58,13 +58,18 @@ export function probeDurationSec(file: string): number {
 async function synthesizeGeminiTts(text: string, lang: VideoLang, apiKey: string): Promise<Buffer> {
   const cfg = TTS_VOICES[lang];
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(TTS_MODEL)}:generateContent`;
+  // Gemini 3.8 TTS treats parts[].text as a strictly verbatim transcript; delivery/accent instructions
+  // MUST go in parts[].speechMetadata.style + speechConfig.languageCode so they are never read aloud.
   const body = {
     contents: [
       {
         role: 'user',
         parts: [
           {
-            text: `${cfg.style}\n\nRead verbatim:\n${text}`,
+            text,
+            speechMetadata: {
+              style: cfg.style,
+            },
           },
         ],
       },
@@ -72,6 +77,7 @@ async function synthesizeGeminiTts(text: string, lang: VideoLang, apiKey: string
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: {
+        languageCode: cfg.languageCode,
         voiceConfig: {
           prebuiltVoiceConfig: {
             voiceName: cfg.voiceName,
@@ -190,10 +196,16 @@ export async function generateVoiceTracks(
       if (mock) {
         generateMockWav(wav, text, lang, scene.targetSec);
       } else {
-        console.log(`[video:tts] ${lang}/${scene.id} → ${TTS_MODEL} (${TTS_VOICES[lang].voiceName})`);
-        const bytes = await synthesizeGeminiTts(text, lang, apiKey);
-        writeFileSync(rawWav, bytes);
-        normalizeWav(rawWav, wav);
+        const maxExpectedSec = Math.max(scene.targetSec * 1.5, text.length / 5.5);
+        for (let take = 1; take <= 3; take++) {
+          console.log(`[video:tts] ${lang}/${scene.id} → ${TTS_MODEL} (${TTS_VOICES[lang].voiceName}, ${TTS_VOICES[lang].languageCode}, take ${take})`);
+          const bytes = await synthesizeGeminiTts(text, lang, apiKey);
+          writeFileSync(rawWav, bytes);
+          normalizeWav(rawWav, wav);
+          const dur = probeDurationSec(wav);
+          if (dur <= maxExpectedSec || take === 3) break;
+          console.warn(`[video:tts] ${lang}/${scene.id} take ${take} unusually long (${dur.toFixed(1)}s > ${maxExpectedSec.toFixed(1)}s) — retrying`);
+        }
       }
     }
 

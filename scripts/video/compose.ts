@@ -569,7 +569,7 @@ export async function composeVideo(
   const findStart = (id: string) => sceneTimeline.find((s) => s.id === id)?.startSec ?? 0;
   const sampleSpecs: [string, number][] = [
     [`sample-1-filters-${lang}.png`, findStart('filters_recipe') + 3.0],
-    [`sample-2-recipe-${lang}.png`, findStart('filters_recipe') + 11.0],
+    [`sample-2-recipe-${lang}.png`, findStart('filters_recipe') + 13.5],
     [`sample-3-ios-install-${lang}.png`, findStart('install_ios') + 3.2],
   ];
   const sampleFrames: string[] = [];
