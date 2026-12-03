@@ -160,9 +160,14 @@ export async function generateVoiceTracks(
   opts: { mock?: boolean; force?: boolean } = {},
 ): Promise<VoiceTrackMeta> {
   const apiKey = process.env.GEMINI_API_KEY?.trim() ?? '';
-  const mock = opts.mock || !apiKey;
-  if (mock && !opts.mock) {
-    console.warn(`[video:tts] GEMINI_API_KEY not set — generating silent calibration tracks (--mock-tts). Set GEMINI_API_KEY for real ${TTS_MODEL} narration.`);
+  const mock = !!opts.mock;
+  if (!mock && !apiKey) {
+    throw new Error(
+      `GEMINI_API_KEY is required to synthesize ${TTS_MODEL} narration. Pass --mock-tts explicitly for silent local visual previews.`,
+    );
+  }
+  if (mock) {
+    console.log(`[video:tts] --mock-tts enabled — generating silent calibration tracks for local visual preview.`);
   }
 
   const audioDir = join(workDir, 'audio', lang);

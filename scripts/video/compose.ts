@@ -331,57 +331,41 @@ export async function composeVideo(
   // Render backdrop, bezel, screen alpha mask, end card, and all subtitle PNGs
   const gfx = await renderGraphics(lang, timedSubs, gfxDir);
 
-  // Render each framed 1080x1920 30fps scene segment
-  for (const item of sceneTimeline) {
-    const seg = manifest.segments.find((s) => s.id === item.id)!;
-    if (seg.part === 'outro') {
-      execFileSync(
-        'ffmpeg',
-        [
-          '-y',
-          '-loglevel',
-          'error',
-          '-loop',
-          '1',
-          '-i',
-          gfx.endCard,
-          '-t',
-          item.durationSec.toFixed(3),
-          '-r',
-          '30',
-          '-pix_fmt',
-          'yuv420p',
-          '-c:v',
-          'libx264',
-          '-preset',
-          'veryfast',
-          '-crf',
-          '20',
-          item.segVideo,
-        ],
-        { stdio: 'inherit' },
-      );
-      continue;
-    }
+  // Use native 25 fps throughout to match Playwright's 25 fps capture 1:1 (zero 25→30 pulldown judder).
+  const FPS = 25;
+  const FADE = 0.25;
+  const FADE_COLOR = '#f5eee2';
 
-    // Check if Elias dropped in an optional real phone screen recording clip for Android/iOS install
-    const clipOverride =
-      item.id === 'install_android'
-        ? optionalPhoneClip('android', lang)
-        : item.id === 'install_ios'
-          ? optionalPhoneClip('ios', lang)
-          : null;
+  const androidClipOverride = optionalPhoneClip('android', lang);
+  const iosClipOverride = optionalPhoneClip('ios', lang);
 
-    const srcVideo = clipOverride ?? (seg.part === 'ios' ? manifest.iosVideo : manifest.androidVideo);
-    const ssArgs = clipOverride ? [] : ['-ss', seg.clipStartSec.toFixed(3)];
+  // Build framed video parts: keep Android Scenes 1–6 as ONE unbroken continuous stream when no override clip is provided!
+  const androidScenes = sceneTimeline.filter((item) => manifest.segments.find((s) => s.id === item.id)!.part === 'android');
+  const iosItem = sceneTimeline.find((item) => manifest.segments.find((s) => s.id === item.id)!.part === 'ios')!;
+  const outroItem = sceneTimeline.find((item) => manifest.segments.find((s) => s.id === item.id)!.part === 'outro')!;
 
-    // Composite phone recording inside rounded mask on backdrop + bezel overlay
+  const videoParts: string[] = [];
+
+  function renderFramedClip(opts: {
+    srcVideo: string;
+    startSec?: number;
+    durationSec: number;
+    outFile: string;
+    fadeIn?: boolean;
+    fadeOut?: boolean;
+  }) {
+    const ssArgs = opts.startSec !== undefined ? ['-ss', opts.startSec.toFixed(3)] : [];
+    const fadeFilters: string[] = [];
+    if (opts.fadeIn) fadeFilters.push(`fade=t=in:st=0:d=${FADE}:color=${FADE_COLOR}`);
+    if (opts.fadeOut) fadeFilters.push(`fade=t=out:st=${Math.max(0, opts.durationSec - FADE).toFixed(3)}:d=${FADE}:color=${FADE_COLOR}`);
+    const fadeChain = fadeFilters.length ? `,${fadeFilters.join(',')}` : '';
+
     const filter = [
-      `[1:v]scale=${SCREEN_W}:${SCREEN_H}:flags=lanczos:force_original_aspect_ratio=increase,crop=${SCREEN_W}:${SCREEN_H},fps=30,format=rgba[rec]`,
+      `[1:v]scale=${SCREEN_W}:${SCREEN_H}:flags=lanczos:force_original_aspect_ratio=increase,crop=${SCREEN_W}:${SCREEN_H},fps=${FPS},format=rgba[rec]`,
       `[2:v]format=gray[mask]`,
       `[rec][mask]alphamerge[rounded]`,
       `[0:v][rounded]overlay=${SCREEN_X}:${SCREEN_Y}:shortest=1[framed]`,
-      `[framed][3:v]overlay=0:0:shortest=1,format=yuv420p[out]`,
+      `[framed][3:v]overlay=0:0:shortest=1${fadeChain},format=yuv420p[out]`,
     ].join(';');
 
     execFileSync(
@@ -396,7 +380,7 @@ export async function composeVideo(
         gfx.backdrop,
         ...ssArgs,
         '-i',
-        srcVideo,
+        opts.srcVideo,
         '-loop',
         '1',
         '-i',
@@ -410,25 +394,108 @@ export async function composeVideo(
         '-map',
         '[out]',
         '-t',
-        item.durationSec.toFixed(3),
+        opts.durationSec.toFixed(3),
         '-r',
-        '30',
+        String(FPS),
         '-c:v',
         'libx264',
         '-preset',
         'veryfast',
         '-crf',
-        '20',
-        item.segVideo,
+        '19',
+        opts.outFile,
       ],
       { stdio: 'inherit' },
     );
   }
 
-  // Concat all video segments & all audio segments cleanly
+  if (!androidClipOverride) {
+    // One unbroken continuous recording for Scenes 1–6 (zero keyframe hiccups between scenes!)
+    const firstSeg = manifest.segments.find((s) => s.id === androidScenes[0].id)!;
+    const totalAndroidDur = androidScenes.reduce((sum, s) => sum + s.durationSec, 0);
+    const outAndroid = join(segDir, 'part-android-continuous.mp4');
+    renderFramedClip({
+      srcVideo: manifest.androidVideo,
+      startSec: firstSeg.clipStartSec,
+      durationSec: totalAndroidDur,
+      outFile: outAndroid,
+      fadeOut: true,
+    });
+    videoParts.push(outAndroid);
+  } else {
+    // Continuous Scenes 1–5 + Elias's real Android phone clip for Scene 6
+    const mainScenes = androidScenes.filter((s) => s.id !== 'install_android');
+    const installScene = androidScenes.find((s) => s.id === 'install_android')!;
+    const firstSeg = manifest.segments.find((s) => s.id === mainScenes[0].id)!;
+    const mainDur = mainScenes.reduce((sum, s) => sum + s.durationSec, 0);
+    const outMain = join(segDir, 'part-android-main.mp4');
+    renderFramedClip({
+      srcVideo: manifest.androidVideo,
+      startSec: firstSeg.clipStartSec,
+      durationSec: mainDur,
+      outFile: outMain,
+      fadeOut: true,
+    });
+    const outClip = join(segDir, 'part-android-install-clip.mp4');
+    renderFramedClip({
+      srcVideo: androidClipOverride,
+      durationSec: installScene.durationSec,
+      outFile: outClip,
+      fadeIn: true,
+      fadeOut: true,
+    });
+    videoParts.push(outMain, outClip);
+  }
+
+  // Part 2: iPhone Safari install
+  const iosSeg = manifest.segments.find((s) => s.id === iosItem.id)!;
+  const outIos = join(segDir, 'part-ios.mp4');
+  renderFramedClip({
+    srcVideo: iosClipOverride ?? manifest.iosVideo,
+    startSec: iosClipOverride ? undefined : iosSeg.clipStartSec,
+    durationSec: iosItem.durationSec,
+    outFile: outIos,
+    fadeIn: true,
+    fadeOut: true,
+  });
+  videoParts.push(outIos);
+
+  // Part 3: End card with smooth fade-in
+  const outOutro = join(segDir, 'part-outro.mp4');
+  execFileSync(
+    'ffmpeg',
+    [
+      '-y',
+      '-loglevel',
+      'error',
+      '-loop',
+      '1',
+      '-i',
+      gfx.endCard,
+      '-vf',
+      `fade=t=in:st=0:d=${FADE}:color=${FADE_COLOR}`,
+      '-t',
+      outroItem.durationSec.toFixed(3),
+      '-r',
+      String(FPS),
+      '-pix_fmt',
+      'yuv420p',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '19',
+      outOutro,
+    ],
+    { stdio: 'inherit' },
+  );
+  videoParts.push(outOutro);
+
+  // Concat framed video parts & all scene audio segments cleanly
   const videoList = join(segDir, 'videos.txt');
   const audioList = join(segDir, 'audios.txt');
-  writeFileSync(videoList, sceneTimeline.map((s) => `file '${s.segVideo}'`).join('\n'));
+  writeFileSync(videoList, videoParts.map((f) => `file '${f}'`).join('\n'));
   writeFileSync(audioList, sceneTimeline.map((s) => `file '${s.segAudio}'`).join('\n'));
 
   const baseVideo = join(segDir, 'concat-video.mp4');

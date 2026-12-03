@@ -10,17 +10,17 @@ Generates two portrait (1080×1920, H.264 + AAC, `+faststart`, ≤ 15 MB) showca
 ## Usage
 
 ```bash
-# English + Arabic (uses GEMINI_API_KEY for real Gemini 3.8 Flash TTS; falls back to silent calibration tracks if unset)
+# English + Arabic (requires GEMINI_API_KEY for real Gemini 3.8 Flash TTS; fails fast if unset)
 GEMINI_API_KEY=... npm run video -- --lang en
 GEMINI_API_KEY=... npm run video -- --lang ar
 
-# Local visual preview without calling TTS API
+# Silent local visual preview without calling TTS API (explicit opt-in)
 npm run video -- --lang en --mock-tts --skip-build
 ```
 
 Outputs:
 - `scripts/video/.work/out/family-cookbook-75s-<lang>.mp4` *(gitignored — upload to GitHub Release `guide-v1`)*
-- `scripts/video/subtitles-<lang>.srt` *(committed)*
+- `scripts/video/subtitles-<lang>.srt` *(regenerated with exact TTS timings on every voiced run and uploaded alongside the MP4s)*
 - `scripts/video/.work/frames/<lang>/sample-*.png` *(3 sample frames per language)*
 
 ## Optional real phone install clips

@@ -44,44 +44,61 @@ const ANDROID_UA =
 const IOS_SAFARI_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
-/** Injected into every page: draws a visible warm copper tap ripple and optional element spotlight ring. */
+/** Injected into every page: 60Hz rAF cubic-eased scrolling + gliding touch pointer + copper tap ripple + spotlight. */
 const VISUAL_HELPER_INIT = `
 (() => {
   const style = document.createElement('style');
   style.textContent = \`
+    #fkb-pointer {
+      position: fixed;
+      z-index: 2147483646;
+      pointer-events: none;
+      width: 26px;
+      height: 26px;
+      margin: -13px 0 0 -13px;
+      border-radius: 50%;
+      background: rgba(184, 86, 43, 0.34);
+      border: 2.5px solid rgba(255, 252, 247, 0.92);
+      box-shadow: 0 3px 12px rgba(34, 24, 14, 0.28);
+      opacity: 0;
+      left: 206px;
+      top: 460px;
+      transition: left 340ms cubic-bezier(0.22, 1, 0.36, 1), top 340ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease, opacity 240ms ease;
+    }
+    #fkb-pointer.is-visible { opacity: 1; }
+    #fkb-pointer.is-press { transform: scale(0.78); background: rgba(184, 86, 43, 0.62); }
     #fkb-tap-dot {
       position: fixed;
       z-index: 2147483647;
       pointer-events: none;
-      width: 44px;
-      height: 44px;
-      margin: -22px 0 0 -22px;
+      width: 46px;
+      height: 46px;
+      margin: -23px 0 0 -23px;
       border-radius: 50%;
-      border: 3.5px solid #b8562b;
-      background: rgba(184, 86, 43, 0.24);
-      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.72), 0 4px 16px rgba(0, 0, 0, 0.22);
-      transform: scale(0.35);
+      border: 3px solid #b8562b;
+      background: rgba(184, 86, 43, 0.22);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.72), 0 4px 16px rgba(0, 0, 0, 0.18);
+      transform: scale(0.4);
       opacity: 0;
-      transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease;
+      transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 340ms ease;
     }
-    #fkb-tap-dot.is-show {
-      transform: scale(1.08);
-      opacity: 1;
-    }
-    #fkb-tap-dot.is-fade {
-      transform: scale(1.38);
-      opacity: 0;
-    }
+    #fkb-tap-dot.is-show { transform: scale(1.06); opacity: 1; }
+    #fkb-tap-dot.is-fade { transform: scale(1.42); opacity: 0; }
     .fkb-spotlight {
       outline: 3px solid #b8562b !important;
       outline-offset: 4px !important;
-      box-shadow: 0 0 0 8px rgba(184, 86, 43, 0.20) !important;
+      box-shadow: 0 0 0 8px rgba(184, 86, 43, 0.18) !important;
       border-radius: 12px !important;
-      transition: outline-color 200ms ease, box-shadow 200ms ease !important;
+      transition: outline-color 220ms ease, box-shadow 220ms ease !important;
     }
   \`;
   const mount = () => {
     if (!document.head.contains(style)) document.head.appendChild(style);
+    if (!document.getElementById('fkb-pointer')) {
+      const ptr = document.createElement('div');
+      ptr.id = 'fkb-pointer';
+      document.body.appendChild(ptr);
+    }
     if (!document.getElementById('fkb-tap-dot')) {
       const dot = document.createElement('div');
       dot.id = 'fkb-tap-dot';
@@ -91,8 +108,74 @@ const VISUAL_HELPER_INIT = `
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
 
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  window.__fkbSmoothScrollBy = (target, dx, dy, durationMs = 700) =>
+    new Promise((resolve) => {
+      const isWin = !target || target === window;
+      const sx = isWin ? window.scrollX : target.scrollLeft;
+      const sy = isWin ? window.scrollY : target.scrollTop;
+      const t0 = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / Math.max(1, durationMs));
+        const k = ease(p);
+        if (isWin) window.scrollTo(sx + dx * k, sy + dy * k);
+        else {
+          target.scrollLeft = sx + dx * k;
+          target.scrollTop = sy + dy * k;
+        }
+        if (p < 1) requestAnimationFrame(step);
+        else resolve();
+      };
+      requestAnimationFrame(step);
+    });
+
+  window.__fkbSmoothScrollToY = (targetY, durationMs = 650) =>
+    window.__fkbSmoothScrollBy(window, 0, targetY - window.scrollY, durationMs);
+
+  window.__fkbSmoothIntoView = (el, durationMs = 480) => {
+    if (!el) return Promise.resolve();
+    const rect = el.getBoundingClientRect();
+    // Check if inside a scrollable dialog/sheet container first
+    let scroller = el.parentElement;
+    while (scroller && scroller !== document.body && scroller !== document.documentElement) {
+      const oy = getComputedStyle(scroller).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 4) {
+        const sRect = scroller.getBoundingClientRect();
+        const pad = 48;
+        if (rect.top < sRect.top + pad || rect.bottom > sRect.bottom - pad) {
+          const dy = rect.top - (sRect.top + sRect.height * 0.42);
+          return window.__fkbSmoothScrollBy(scroller, 0, dy, durationMs);
+        }
+        return Promise.resolve();
+      }
+      scroller = scroller.parentElement;
+    }
+    const padTop = 80;
+    const padBottom = 110;
+    if (rect.top >= padTop && rect.bottom <= window.innerHeight - padBottom) return Promise.resolve();
+    const targetY = Math.max(0, window.scrollY + rect.top - window.innerHeight * 0.36);
+    return window.__fkbSmoothScrollToY(targetY, durationMs);
+  };
+
+  window.__fkbMovePointer = (x, y) => {
+    mount();
+    const ptr = document.getElementById('fkb-pointer');
+    if (!ptr) return;
+    ptr.classList.add('is-visible');
+    ptr.style.left = x + 'px';
+    ptr.style.top = y + 'px';
+  };
+
   window.__fkbShowTap = (x, y) => {
     mount();
+    const ptr = document.getElementById('fkb-pointer');
+    if (ptr) {
+      ptr.classList.add('is-visible', 'is-press');
+      ptr.style.left = x + 'px';
+      ptr.style.top = y + 'px';
+      setTimeout(() => ptr.classList.remove('is-press'), 190);
+    }
     const dot = document.getElementById('fkb-tap-dot');
     if (!dot) return;
     dot.classList.remove('is-show', 'is-fade');
@@ -117,32 +200,71 @@ async function waitUntil(startMs: number, targetSec: number) {
   if (remaining > 0) await sleep(remaining);
 }
 
-async function tap(page: Page, locator: Locator, pauseAfterMs = 520) {
-  await locator.scrollIntoViewIfNeeded();
-  await sleep(160);
+async function smoothIntoView(locator: Locator, durationMs = 460) {
+  await locator.evaluate(
+    (el, dur) => (window as unknown as { __fkbSmoothIntoView?: (e: Element, d: number) => Promise<void> }).__fkbSmoothIntoView?.(el, dur),
+    durationMs,
+  );
+  await sleep(80);
+}
+
+async function tap(page: Page, locator: Locator, pauseAfterMs = 500) {
+  await smoothIntoView(locator, 420);
   const box = await locator.boundingBox();
   if (!box) throw new Error('tap(): target element has no bounding box');
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
-  await page.evaluate(([x, y]) => (window as unknown as { __fkbShowTap?: (a: number, b: number) => void }).__fkbShowTap?.(x, y), [cx, cy] as const);
-  await sleep(150);
+  await page.evaluate(
+    ([x, y]) => (window as unknown as { __fkbMovePointer?: (a: number, b: number) => void }).__fkbMovePointer?.(x, y),
+    [cx, cy] as const,
+  );
+  await sleep(300);
+  await page.evaluate(
+    ([x, y]) => (window as unknown as { __fkbShowTap?: (a: number, b: number) => void }).__fkbShowTap?.(x, y),
+    [cx, cy] as const,
+  );
+  await sleep(120);
   await locator.click();
   await sleep(pauseAfterMs);
 }
 
 async function spotlight(locator: Locator, holdMs: number) {
-  await locator.scrollIntoViewIfNeeded();
-  await sleep(120);
+  await smoothIntoView(locator, 420);
   await locator.evaluate((el) => el.classList.add('fkb-spotlight'));
   await sleep(holdMs);
   await locator.evaluate((el) => el.classList.remove('fkb-spotlight'));
 }
 
-async function smoothScroll(page: Page, deltaY: number, steps = 18, stepMs = 45) {
-  for (let i = 0; i < steps; i++) {
-    await page.evaluate((dy) => window.scrollBy(0, dy), deltaY / steps);
-    await sleep(stepMs);
+async function smoothScroll(page: Page, deltaY: number, durationMs = 900) {
+  await page.evaluate(
+    ([dy, dur]) => (window as unknown as { __fkbSmoothScrollBy?: (t: null, x: number, y: number, d: number) => Promise<void> }).__fkbSmoothScrollBy?.(null, 0, dy, dur),
+    [deltaY, durationMs] as const,
+  );
+}
+
+async function smoothScrollToTop(page: Page, durationMs = 680) {
+  await page.evaluate(
+    (dur) => (window as unknown as { __fkbSmoothScrollToY?: (y: number, d: number) => Promise<void> }).__fkbSmoothScrollToY?.(0, dur),
+    durationMs,
+  );
+}
+
+/** Strip API keys and credentials before spawning emulators, Vite, static server, or Chromium. */
+function sanitizedEnv(extra?: Record<string, string>): Record<string, string> {
+  const env: Record<string, string> = {};
+  const blocked = new Set([
+    'GEMINI_API_KEY',
+    'ANTHROPIC_API_KEY',
+    'GMAIL_USER',
+    'GMAIL_APP_PASSWORD',
+    'GOOGLE_APPLICATION_CREDENTIALS',
+    'GH_TOKEN',
+    'GITHUB_TOKEN',
+  ]);
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v !== undefined && !blocked.has(k)) env[k] = v;
   }
+  return { ...env, ...extra };
 }
 
 async function signIn(page: Page, lang: VideoLang) {
@@ -180,7 +302,7 @@ export async function startEmulatorEnv(skipBuild = false): Promise<EmulatorEnv> 
   const spawnBg = (cmd: string, argv: string[], opts: { cwd?: string; env?: Record<string, string> } = {}) => {
     const child = spawn(cmd, argv, {
       cwd: opts.cwd ?? WEB_DIR,
-      env: { ...process.env, ...opts.env },
+      env: sanitizedEnv(opts.env),
       stdio: 'ignore',
       detached: true,
     });
@@ -189,7 +311,7 @@ export async function startEmulatorEnv(skipBuild = false): Promise<EmulatorEnv> 
   };
   const runSyncAsync = (cmd: string, argv: string[], opts: { cwd?: string; env?: Record<string, string> } = {}) =>
     new Promise<number>((resolve) => {
-      const child = spawn(cmd, argv, { cwd: opts.cwd ?? WEB_DIR, env: { ...process.env, ...opts.env }, stdio: 'inherit' });
+      const child = spawn(cmd, argv, { cwd: opts.cwd ?? WEB_DIR, env: sanitizedEnv(opts.env), stdio: 'inherit' });
       child.on('exit', (c) => resolve(c ?? 1));
     });
   const up = async (url: string, timeoutMs: number, what: string) => {
@@ -308,6 +430,7 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
     const b = await chromium.launch({
       executablePath: exe,
       headless: true,
+      env: sanitizedEnv(),
       args: ['--no-sandbox', '--no-proxy-server'],
     });
     try {
@@ -329,23 +452,29 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
       // Wait a moment so Home is completely settled before Scene 1 starts
       await sleep(350);
 
-      // ── Scene 1: Home + slow scroll through "New" strip ──
+      // ── Scene 1: Home + silky rAF glide through "New" strip ──
       {
         const target = voiceMeta.scenes.home.sceneSec;
         const s0 = Date.now();
         const clipStartSec = (s0 - tRecStart) / 1000;
-        await sleep(700);
+        await sleep(650);
         const strip = page.locator('.rail').first();
         if (await strip.isVisible().catch(() => false)) {
-          await strip.scrollIntoViewIfNeeded();
-          await sleep(450);
+          await smoothIntoView(strip, 700);
+          await sleep(250);
           const dirMult = lang === 'ar' ? -1 : 1;
-          for (let i = 0; i < 24; i++) {
-            await strip.evaluate((el, dx) => el.scrollBy({ left: dx, behavior: 'auto' }), dirMult * 14);
-            await sleep(65);
-          }
-          await sleep(400);
-          await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+          await strip.evaluate(
+            (el, dx) =>
+              (window as unknown as { __fkbSmoothScrollBy?: (t: Element, x: number, y: number, d: number) => Promise<void> }).__fkbSmoothScrollBy?.(
+                el,
+                dx,
+                0,
+                2200,
+              ),
+            dirMult * 360,
+          );
+          await sleep(300);
+          await smoothScrollToTop(page, 750);
         }
         await waitUntil(s0, target);
         const clipEndSec = (Date.now() - tRecStart) / 1000;
@@ -360,40 +489,39 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const filtersBtn = page.getByRole('button', { name: new RegExp(labels.filters) }).first();
-        await tap(page, filtersBtn, 600);
+        await tap(page, filtersBtn, 550);
 
         const sheet = page.locator('.filter-sheet');
         await sheet.waitFor({ state: 'visible', timeout: 10_000 });
         const vegChip = sheet.getByRole('button', { name: new RegExp(labels.vegetarian) }).first();
-        await tap(page, vegChip, 550);
+        await tap(page, vegChip, 480);
         const quickChip = sheet.getByRole('button', { name: new RegExp(labels.quick) }).first();
-        await tap(page, quickChip, 550);
+        await tap(page, quickChip, 480);
 
         const applyBtn = sheet.locator('footer .btn-primary, .modal-foot .btn-primary, .btn-primary').last();
-        await tap(page, applyBtn, 650);
+        await tap(page, applyBtn, 600);
 
         const firstCardChips = page.locator('.recipe-card .card-tags, .recipe-card .chips, .recipe-card').first();
-        await spotlight(firstCardChips, 850);
+        await spotlight(firstCardChips, 800);
 
         const searchInput = page.locator('.search input[type="search"]').first();
-        await tap(page, searchInput, 300);
-        await searchInput.pressSequentially(labels.searchHummus, { delay: 75 });
-        await sleep(650);
+        await tap(page, searchInput, 260);
+        await searchInput.pressSequentially(labels.searchHummus, { delay: 70 });
+        await sleep(550);
 
         const hummusCard = page.locator('a.recipe-card[href="/r/hummus"]').first();
-        await tap(page, hummusCard, 750);
+        await tap(page, hummusCard, 700);
         await page.waitForSelector('.recipe-title', { timeout: 10_000 });
 
-        await spotlight(page.locator('.byline').first(), 700);
+        await spotlight(page.locator('.byline').first(), 650);
 
         const moreServingsBtn = page.locator('.stepper button').last();
-        await tap(page, moreServingsBtn, 650);
-        await tap(page, moreServingsBtn, 650);
+        await tap(page, moreServingsBtn, 580);
+        await tap(page, moreServingsBtn, 580);
 
-        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-        await sleep(500);
+        await smoothScrollToTop(page, 650);
         const favBtn = page.locator('.hero-actions button[aria-pressed]').first();
-        await tap(page, favBtn, 600);
+        await tap(page, favBtn, 520);
 
         await waitUntil(s0, target);
         const clipEndSec = (Date.now() - tRecStart) / 1000;
@@ -401,37 +529,37 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         console.log(`[video:rec] ${lang}/filters_recipe: ${(clipEndSec - clipStartSec).toFixed(2)}s (target ${target}s)`);
       }
 
-      // ── Scene 3: Switch recipe language (EN ↔ AR ↔ DE) + scroll to Original pages (handwritten page) ──
+      // ── Scene 3: Switch recipe language (EN ↔ AR ↔ DE) + scroll smoothly to Original pages (handwritten page) ──
       {
         const target = voiceMeta.scenes.languages.sceneSec;
         const s0 = Date.now();
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const langSwitch = page.locator('.recipe-lang');
-        await langSwitch.scrollIntoViewIfNeeded();
-        await sleep(300);
+        await smoothIntoView(langSwitch, 450);
+        await sleep(220);
         if (lang === 'en') {
-          await tap(page, langSwitch.locator('button[lang="ar"]'), 1100);
-          await tap(page, langSwitch.locator('button[lang="de"]'), 850);
-          await tap(page, langSwitch.locator('button[lang="en"]'), 700);
+          await tap(page, langSwitch.locator('button[lang="ar"]'), 1000);
+          await tap(page, langSwitch.locator('button[lang="de"]'), 800);
+          await tap(page, langSwitch.locator('button[lang="en"]'), 650);
         } else {
-          await tap(page, langSwitch.locator('button[lang="en"]'), 1100);
-          await tap(page, langSwitch.locator('button[lang="de"]'), 850);
-          await tap(page, langSwitch.locator('button[lang="ar"]'), 700);
+          await tap(page, langSwitch.locator('button[lang="en"]'), 1000);
+          await tap(page, langSwitch.locator('button[lang="de"]'), 800);
+          await tap(page, langSwitch.locator('button[lang="ar"]'), 650);
         }
 
         const origHeading = page.getByRole('heading', { name: labels.originalPhotos }).first();
         if (await origHeading.isVisible().catch(() => false)) {
-          await origHeading.scrollIntoViewIfNeeded();
-          await sleep(350);
+          await smoothIntoView(origHeading, 750);
+          await sleep(250);
           const origThumb = origHeading.locator('..').locator('button, img').first();
           if (await origThumb.isVisible().catch(() => false)) {
-            await tap(page, origThumb, 1200);
+            await tap(page, origThumb, 1150);
             const closeLb = page.locator('.lightbox button, [role="dialog"] button').first();
-            if (await closeLb.isVisible().catch(() => false)) await tap(page, closeLb, 350);
+            if (await closeLb.isVisible().catch(() => false)) await tap(page, closeLb, 320);
           }
         } else {
-          await smoothScroll(page, 500, 12, 40);
+          await smoothScroll(page, 500, 900);
         }
 
         await waitUntil(s0, target);
@@ -447,37 +575,37 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const addNav = page.locator('.bottom-nav a[href="/import"]').first();
-        await tap(page, addNav, 550);
+        await tap(page, addNav, 500);
         await page.waitForSelector('.choice-grid', { timeout: 10_000 });
 
         const photosTab = page.getByRole('tab', { name: labels.tabPhotos }).first();
-        await tap(page, photosTab, 550);
+        await tap(page, photosTab, 500);
 
         const fileInput = page.locator('input[type="file"]').first();
         await fileInput.setInputFiles(join(ASSETS_DIR, 'notebook_page.jpg'));
-        await sleep(1100);
+        await sleep(1050);
 
         const submitBtn = page.locator('form button[type="submit"]').first();
-        await tap(page, submitBtn, 400);
+        await tap(page, submitBtn, 380);
 
         await page.waitForURL(/\/drafts\/([^/?#]+)/, { timeout: 20_000 });
         const match = page.url().match(/\/drafts\/([^/?#]+)/);
         if (!match) throw new Error(`Expected /drafts/:id URL, got ${page.url()}`);
         const draftId = match[1];
 
-        await sleep(1200);
+        await sleep(1100);
         await stubKaakDraftReady(draftId);
 
         await page.waitForSelector('.recipe-editor, form .btn-primary', { timeout: 15_000 });
-        await sleep(900);
-
-        await smoothScroll(page, 460, 18, 45);
         await sleep(800);
-        await smoothScroll(page, 420, 16, 45);
-        await sleep(600);
+
+        await smoothScroll(page, 460, 1050);
+        await sleep(550);
+        await smoothScroll(page, 420, 950);
+        await sleep(450);
 
         const saveBtn = page.getByRole('button', { name: labels.saveRecipe }).first();
-        await tap(page, saveBtn, 900);
+        await tap(page, saveBtn, 850);
         await page.waitForURL(/\/r\//, { timeout: 15_000 });
 
         await waitUntil(s0, target);
@@ -493,15 +621,15 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const addNav = page.locator('.bottom-nav a[href="/import"]').first();
-        await tap(page, addNav, 550);
+        await tap(page, addNav, 500);
         await page.waitForSelector('.choice-grid', { timeout: 10_000 });
 
         const linkTab = page.getByRole('tab', { name: labels.tabLink }).first();
-        await spotlight(linkTab, 1400);
+        await spotlight(linkTab, 1300);
 
         const voiceTab = page.getByRole('tab', { name: labels.tabVoice }).first();
-        await tap(page, voiceTab, 450);
-        await spotlight(voiceTab, 1400);
+        await tap(page, voiceTab, 400);
+        await spotlight(voiceTab, 1300);
 
         await waitUntil(s0, target);
         const clipEndSec = (Date.now() - tRecStart) / 1000;
@@ -516,24 +644,23 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
         const clipStartSec = (s0 - tRecStart) / 1000;
 
         const homeNav = page.locator('.bottom-nav a[href="/"]').first();
-        await tap(page, homeNav, 650);
-        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'auto' }));
-        await sleep(300);
+        await tap(page, homeNav, 600);
+        await smoothScrollToTop(page, 400);
 
         const banner = page.locator('.install-banner').first();
         await banner.waitFor({ state: 'visible', timeout: 10_000 });
-        await spotlight(banner, 900);
+        await spotlight(banner, 850);
 
         const installBtn = banner.getByRole('button', { name: labels.installButton }).first();
-        await tap(page, installBtn, 550);
+        await tap(page, installBtn, 500);
 
         const steps = page.locator('.howto li');
         await steps.first().waitFor({ state: 'visible', timeout: 10_000 });
         const count = await steps.count();
-        const perStepMs = Math.max(1200, Math.floor(((target - 3.6) * 1000) / Math.max(1, count)));
+        const perStepMs = Math.max(1150, Math.floor(((target - 3.8) * 1000) / Math.max(1, count)));
         for (let i = 0; i < count; i++) {
           await spotlight(steps.nth(i), perStepMs);
-          await sleep(140);
+          await sleep(120);
         }
 
         await waitUntil(s0, target);
@@ -560,6 +687,7 @@ export async function recordLanguage(lang: VideoLang, voiceMeta: VoiceTrackMeta,
     const iosBrowser = await chromium.launch({
       executablePath: exe,
       headless: true,
+      env: sanitizedEnv(),
       args: ['--no-sandbox', '--no-proxy-server'],
     });
     try {

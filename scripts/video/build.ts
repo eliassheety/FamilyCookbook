@@ -40,6 +40,8 @@ async function main() {
   for (const lang of langs) {
     voiceByLang.set(lang, await generateVoiceTracks(lang, WORK_DIR, { mock: mockTts, force: forceTts }));
   }
+  // Defense-in-depth: drop TTS API key before launching emulators, Vite, static server, or Chromium.
+  delete process.env.GEMINI_API_KEY;
 
   // 2. Start local Firebase emulators + production emulator build once for all requested languages.
   const env = await startEmulatorEnv(skipBuild);

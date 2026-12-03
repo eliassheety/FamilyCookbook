@@ -39,6 +39,14 @@ jobs:
       - run: npm ci --prefix web
       - run: npx playwright install --with-deps chromium
         working-directory: web
+      - name: Verify Gemini TTS secret is configured
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY secret is empty — refusing to build silent videos."
+            exit 1
+          fi
       - name: Render English & Arabic showcase videos
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -63,6 +71,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Never publish silent mock renders to the release.
+          for d in scripts/video/.work/audio/*/durations.json; do
+            if grep -q '"mock": true' "$d"; then
+              echo "::error::Refusing to publish mock (silent) audio from $d"
+              exit 1
+            fi
+          done
           if ! gh release view guide-v1 >/dev/null 2>&1; then
             gh release create guide-v1 \
               --title "Family Cookbook — 75s Showcase Videos (guide-v1)" \
