@@ -31,6 +31,9 @@ export default defineLocale({
     completeEmailSignIn: 'كمّل الدخول',
     invalidEmail: 'اكتب عنوان إيميل صحيح.',
     emailLinkExpired: 'انتهت صلاحية هالرابط أو انستعمل قبل. اطلب رابط جديد.',
+    tooManyRequests: 'محاولات كتيرة – استنّى دقيقة وجرّب مرة تانية.',
+    emailLinkFailed: 'ما قدرنا نكمّل الدخول بهالرابط. تأكّد من الإيميل أو اطلب رابط جديد.',
+    resendWait: 'ابعت مرة تانية ({{seconds}} ث)',
   },
   home: {
     greeting: 'شو منطبخ اليوم؟', searchPlaceholder: 'فتّش عن طبخة أو مكوّن',

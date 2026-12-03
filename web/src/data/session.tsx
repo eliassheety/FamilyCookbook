@@ -16,6 +16,7 @@ import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'fir
 import type { Lang, Member, UserProfile } from '@shared/types';
 import { auth, db } from '../firebase';
 import { detectLanguage, setLanguage } from '../i18n';
+import { buildInitialProfile, classifyEmailLinkError, normalizeEmail, type EmailLinkErrorKind } from '../lib/authLink';
 
 type Status = 'loading' | 'signedOut' | 'noAccess' | 'member';
 
@@ -29,8 +30,9 @@ export interface Session {
   signIn: () => Promise<void>;
   sendEmailLink: (email: string) => Promise<void>;
   completeEmailLink: (email: string) => Promise<void>;
+  emailLinkCompleting: boolean;
   emailLinkPending: boolean;
-  emailLinkError: string | null;
+  emailLinkError: EmailLinkErrorKind | null;
   clearEmailLink: () => void;
   signOut: () => Promise<void>;
   changeLanguage: (lang: Lang) => Promise<void>;
@@ -47,7 +49,7 @@ export function prepareSignIn() {
   getRedirectResult(auth, browserPopupRedirectResolver).catch(() => undefined);
 }
 
-export const emailKey = (email: string | null | undefined) => (email ?? '').trim().toLowerCase();
+export const emailKey = normalizeEmail;
 
 function stripAuthQueryParams() {
   if (typeof window === 'undefined') return;
@@ -63,8 +65,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [member, setMember] = useState<Member | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [emailLinkCompleting, setEmailLinkCompleting] = useState(false);
   const [emailLinkPending, setEmailLinkPending] = useState(false);
-  const [emailLinkError, setEmailLinkError] = useState<string | null>(null);
+  const [emailLinkError, setEmailLinkError] = useState<EmailLinkErrorKind | null>(null);
 
   useEffect(() => {
     if (sessionStorage.getItem(REDIRECT_PENDING)) {
@@ -81,6 +84,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         /* private browsing */
       }
       if (saved) {
+        setEmailLinkCompleting(true);
         signInWithEmailLink(auth, saved, window.location.href)
           .then(() => {
             try {
@@ -91,15 +95,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             stripAuthQueryParams();
           })
           .catch((e: unknown) => {
-            const code = (e as { code?: string })?.code ?? '';
+            const { kind, deadLink } = classifyEmailLinkError(e);
             try {
               localStorage.removeItem(EMAIL_SIGNIN_KEY);
             } catch {
               /* ignore */
             }
-            stripAuthQueryParams();
-            setEmailLinkError(code === 'auth/invalid-action-code' || code === 'auth/expired-action-code' ? 'expired' : (e instanceof Error ? e.message : String(e)));
-          });
+            if (deadLink) {
+              stripAuthQueryParams();
+            } else {
+              // Saved email may not match the link (e.g. user requested two links) — keep URL and show confirm form.
+              setEmailLinkPending(true);
+            }
+            setEmailLinkError(kind);
+          })
+          .finally(() => setEmailLinkCompleting(false));
       } else {
         // Opened on a different browser/device (e.g. iPhone Mail → Safari): ask user to confirm email.
         setEmailLinkPending(true);
@@ -251,13 +261,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       signIn,
       sendEmailLink,
       completeEmailLink,
+      emailLinkCompleting,
       emailLinkPending,
       emailLinkError,
       clearEmailLink,
       signOut,
       changeLanguage,
     }),
-    [status, user, member, profile, signIn, sendEmailLink, completeEmailLink, emailLinkPending, emailLinkError, clearEmailLink, signOut, changeLanguage],
+    [status, user, member, profile, signIn, sendEmailLink, completeEmailLink, emailLinkCompleting, emailLinkPending, emailLinkError, clearEmailLink, signOut, changeLanguage],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -276,11 +287,8 @@ function watchProfile(u: User, memberDisplayName: string | undefined, set: (p: U
     ensured = true;
     const exists = await getDoc(ref).then((s) => s.exists()).catch(() => true);
     if (exists) return;
-    const profile: Record<string, unknown> = {
-      email: emailKey(u.email),
-      displayName: u.displayName || memberDisplayName || emailKey(u.email).split('@')[0],
-      ...(u.photoURL ? { photoURL: u.photoURL } : {}),
-      language: detectLanguage(),
+    const profile = {
+      ...buildInitialProfile(u, memberDisplayName, detectLanguage()),
       createdAt: serverTimestamp(),
     };
     await setDoc(ref, profile).catch((e) => console.warn('profile create failed', e));

@@ -31,6 +31,9 @@ export default defineLocale({
     completeEmailSignIn: 'Anmeldung abschließen',
     invalidEmail: 'Bitte gib eine gültige E-Mail-Adresse ein.',
     emailLinkExpired: 'Dieser Anmeldelink ist abgelaufen oder wurde schon benutzt. Bitte fordere einen neuen an.',
+    tooManyRequests: 'Zu viele Anfragen – bitte warte eine Minute und versuch es nochmal.',
+    emailLinkFailed: 'Anmeldung mit diesem Link hat nicht geklappt. Prüfe die E-Mail-Adresse oder fordere einen neuen Link an.',
+    resendWait: 'Nochmal senden ({{seconds}} s)',
   },
   home: {
     greeting: 'Was kochen wir?', searchPlaceholder: 'Gerichte oder Zutaten suchen', count_one: '{{count}} Rezept', count_other: '{{count}} Rezepte',

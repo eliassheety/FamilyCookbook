@@ -539,7 +539,8 @@ select.ing-unit option {
 }
 .auth-email-form input {
   width: 100%;
-  text-align: center;
+  min-height: var(--tap-min);
+  text-align: left;
 }
 .auth-email-form .btn {
   width: 100%;

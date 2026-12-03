@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next';
 import type { Lang } from '@shared/types';
 import { emailKey, prepareSignIn, useSession } from '../data/session';
 import { LANGS, LANG_NAMES, setLanguage } from '../i18n';
-import { errorMessage } from '../components/States';
+import { classifyEmailLinkError, isValidEmail, type EmailLinkErrorKind } from '../lib/authLink';
+import { Spinner, errorMessage } from '../components/States';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESEND_COOLDOWN_SEC = 30;
 
 export function LanguageSwitch() {
   const { i18n } = useTranslation();
@@ -22,25 +23,38 @@ export function LanguageSwitch() {
 
 export default function SignIn() {
   const { t } = useTranslation();
-  const { signIn, sendEmailLink, completeEmailLink, emailLinkPending, emailLinkError, clearEmailLink } = useSession();
+  const { signIn, sendEmailLink, completeEmailLink, emailLinkCompleting, emailLinkPending, emailLinkError, clearEmailLink } = useSession();
   const [busy, setBusy] = useState<'google' | 'email' | null>(null);
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   useEffect(prepareSignIn, []);
 
-  const displayedError = err ?? (emailLinkError === 'expired' ? t('auth.emailLinkExpired') : emailLinkError);
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = window.setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearInterval(id);
+  }, [cooldown]);
 
-  function friendlyEmailError(e: unknown): string {
-    const code = (e as { code?: string })?.code ?? '';
-    if (code === 'auth/invalid-email') return t('auth.invalidEmail');
-    if (code === 'auth/invalid-action-code' || code === 'auth/expired-action-code') return t('auth.emailLinkExpired');
-    return errorMessage(e);
+  function labelForError(kind: EmailLinkErrorKind): string {
+    switch (kind) {
+      case 'expired':
+        return t('auth.emailLinkExpired');
+      case 'invalid':
+        return t('auth.invalidEmail');
+      case 'tooMany':
+        return t('auth.tooManyRequests');
+      default:
+        return t('auth.emailLinkFailed');
+    }
   }
+
+  const displayedError = err ?? (emailLinkError ? labelForError(emailLinkError) : null);
 
   async function onSendLink(target: string) {
     const clean = emailKey(target);
-    if (!EMAIL_RE.test(clean)) {
+    if (!isValidEmail(clean)) {
       setErr(t('auth.invalidEmail'));
       return;
     }
@@ -49,8 +63,9 @@ export default function SignIn() {
     try {
       await sendEmailLink(clean);
       setSentTo(clean);
+      setCooldown(RESEND_COOLDOWN_SEC);
     } catch (e) {
-      setErr(friendlyEmailError(e));
+      setErr(labelForError(classifyEmailLinkError(e).kind));
     } finally {
       setBusy(null);
     }
@@ -58,7 +73,7 @@ export default function SignIn() {
 
   async function onCompleteLink() {
     const clean = emailKey(email);
-    if (!EMAIL_RE.test(clean)) {
+    if (!isValidEmail(clean)) {
       setErr(t('auth.invalidEmail'));
       return;
     }
@@ -67,7 +82,9 @@ export default function SignIn() {
     try {
       await completeEmailLink(clean);
     } catch (e) {
-      setErr(friendlyEmailError(e));
+      const { kind, deadLink } = classifyEmailLinkError(e);
+      if (deadLink) clearEmailLink();
+      setErr(labelForError(kind));
     } finally {
       setBusy(null);
     }
@@ -80,7 +97,12 @@ export default function SignIn() {
         <h1 className="wordmark">{t('app.name')}</h1>
         <p className="welcome-tagline">{t('auth.tagline')}</p>
 
-        {emailLinkPending ? (
+        {emailLinkCompleting ? (
+          <div className="auth-sent" role="status" aria-live="polite">
+            <Spinner />
+            <p>{t('auth.signingIn')}</p>
+          </div>
+        ) : emailLinkPending ? (
           <form
             className="auth-email-form"
             onSubmit={(e) => {
@@ -112,14 +134,20 @@ export default function SignIn() {
             <h2>{t('auth.emailLinkSentTitle')}</h2>
             <p>{t('auth.emailLinkSentBody', { email: sentTo })}</p>
             <div className="btn-row">
-              <button type="button" className="btn btn-soft" onClick={() => void onSendLink(sentTo)} disabled={busy !== null}>
-                {busy === 'email' ? t('common.sending') : t('auth.resendLink')}
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => void onSendLink(sentTo)}
+                disabled={busy !== null || cooldown > 0}
+              >
+                {busy === 'email' ? t('common.sending') : cooldown > 0 ? t('auth.resendWait', { seconds: cooldown }) : t('auth.resendLink')}
               </button>
               <button
                 type="button"
                 className="btn btn-link"
                 onClick={() => {
                   setSentTo(null);
+                  setCooldown(0);
                   setErr(null);
                 }}
                 disabled={busy !== null}

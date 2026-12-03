@@ -29,6 +29,9 @@ const en = {
     completeEmailSignIn: 'Finish signing in',
     invalidEmail: 'Please enter a valid email address.',
     emailLinkExpired: 'This sign-in link has expired or was already used. Please request a new one.',
+    tooManyRequests: 'Too many requests — please wait a minute and try again.',
+    emailLinkFailed: 'Couldn’t sign in with that email link. Please check the address or request a new link.',
+    resendWait: 'Send again ({{seconds}} s)',
   },
   home: {
     greeting: 'What are we cooking?', searchPlaceholder: 'Search dishes or ingredients', count_one: '{{count}} recipe', count_other: '{{count}} recipes',
