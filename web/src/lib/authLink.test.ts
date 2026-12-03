@@ -3,8 +3,8 @@ import { buildInitialProfile, classifyEmailLinkError, isValidEmail, normalizeEma
 
 describe('authLink helpers', () => {
   it('normalizes and validates non-Gmail email addresses', () => {
-    expect(normalizeEmail('  Lody@AON.at ')).toBe('lody@aon.at');
-    expect(isValidEmail('Lody@aon.at')).toBe(true);
+    expect(normalizeEmail('  Anna@Beispiel.AT ')).toBe('anna@beispiel.at');
+    expect(isValidEmail('Anna@beispiel.at')).toBe(true);
     expect(isValidEmail('not-an-email')).toBe(false);
     expect(isValidEmail('a@b')).toBe(false);
   });
@@ -18,20 +18,20 @@ describe('authLink helpers', () => {
   });
 
   it('builds initial profile without undefined photoURL and falls back to member displayName', () => {
-    const emailOnly = buildInitialProfile({ email: 'Lody@aon.at', displayName: null, photoURL: null }, 'Tante Lody', 'de');
-    expect(emailOnly).toEqual({ email: 'lody@aon.at', displayName: 'Tante Lody', language: 'de' });
+    const emailOnly = buildInitialProfile({ email: 'Anna@beispiel.at', displayName: null, photoURL: null }, 'Tante Anna', 'de');
+    expect(emailOnly).toEqual({ email: 'anna@beispiel.at', displayName: 'Tante Anna', language: 'de' });
     expect('photoURL' in emailOnly).toBe(false);
 
-    const noName = buildInitialProfile({ email: 'lody@aon.at', displayName: null, photoURL: null }, undefined, 'ar');
-    expect(noName).toEqual({ email: 'lody@aon.at', displayName: 'lody', language: 'ar' });
+    const noName = buildInitialProfile({ email: 'anna@beispiel.at', displayName: null, photoURL: null }, undefined, 'ar');
+    expect(noName).toEqual({ email: 'anna@beispiel.at', displayName: 'anna', language: 'ar' });
 
     const googleUser = buildInitialProfile(
-      { email: 'sami@gmail.com', displayName: 'Sami', photoURL: 'https://lh3.googleusercontent.com/a/1' },
+      { email: 'sami@example.com', displayName: 'Sami', photoURL: 'https://lh3.googleusercontent.com/a/1' },
       'Ignored',
       'en',
     );
     expect(googleUser).toEqual({
-      email: 'sami@gmail.com',
+      email: 'sami@example.com',
       displayName: 'Sami',
       photoURL: 'https://lh3.googleusercontent.com/a/1',
       language: 'en',
