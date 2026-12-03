@@ -2,7 +2,7 @@
 
 ## Already done (30 Nov 2026)
 Firebase project **FamilyCookbook** (`familycookbook-28a20`), Blaze plan with budget:
-- Authentication: Google sign-in on (public name "Familienkochbuch", support email eliassheety@gmail.com).
+- Authentication: Google sign-in + **Email/Password → Email link (passwordless sign-in)** on (public name "Familienkochbuch", support email eliassheety@gmail.com).
 - Firestore: `europe-west3` (Frankfurt), production mode, weekly native backup on Sundays (kept 98 days).
 - Storage: bucket `familycookbook-28a20.firebasestorage.app` in `EUROPE-WEST3`.
 - Web app "Familienkochbuch Web" registered, with Hosting.

@@ -38,9 +38,9 @@ function copy(lang: Lang, d: MailData): Copy {
     }
     case 'accessApproved':
       return {
-        de: { subject: 'Willkommen im Familienkochbuch', lines: ['Du hast jetzt Zugang zum Familienkochbuch. Melde dich mit deinem Google-Konto an (diese E-Mail-Adresse).'], button: 'Kochbuch öffnen' },
-        en: { subject: 'Welcome to the family cookbook', lines: ['You now have access to the family cookbook. Sign in with your Google account (this email address).'], button: 'Open cookbook' },
-        ar: { subject: 'أهلا وسهلا بكتاب طبخ العيلة', lines: ['هلّق فيك تفوت على كتاب طبخ العيلة. سجّل الدخول بحساب Google تبعك (بهالإيميل).'], button: 'افتح كتاب الطبخ' },
+        de: { subject: 'Willkommen im Familienkochbuch', lines: ['Du hast jetzt Zugang zum Familienkochbuch. Melde dich einfach mit dieser E-Mail-Adresse an – per E-Mail-Link oder mit deinem Google-Konto.'], button: 'Kochbuch öffnen' },
+        en: { subject: 'Welcome to the family cookbook', lines: ['You now have access to the family cookbook. Sign in with this email address — via an email sign-in link or your Google account.'], button: 'Open cookbook' },
+        ar: { subject: 'أهلا وسهلا بكتاب طبخ العيلة', lines: ['هلّق فيك تفوت على كتاب طبخ العيلة. سجّل الدخول بهالإيميل – عبر رابط بالإيميل أو بحساب Google.'], button: 'افتح كتاب الطبخ' },
       }[lang];
     case 'accessDeclined':
       return {

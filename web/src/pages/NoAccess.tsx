@@ -30,10 +30,11 @@ export default function NoAccess() {
     setBusy(true);
     setErr(null);
     try {
+      const trimmedNote = note.trim();
       await addDoc(collection(db, 'accessRequests'), {
         email,
-        name: user!.displayName ?? undefined,
-        note: note.trim() || undefined,
+        ...(user!.displayName ? { name: user!.displayName } : {}),
+        ...(trimmedNote ? { note: trimmedNote } : {}),
         type: 'self',
         requesterUid: user!.uid,
         status: 'open',
