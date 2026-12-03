@@ -5,7 +5,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestE
 import {
   addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, type Firestore,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getBytes, type FirebaseStorage } from 'firebase/storage';
+import { ref, uploadBytes, getBytes, deleteObject, type FirebaseStorage } from 'firebase/storage';
 
 let env: RulesTestEnvironment;
 const as = (uid: string, email: string) => env.authenticatedContext(uid, { email, email_verified: true }).firestore() as unknown as Firestore;
@@ -198,6 +198,17 @@ describe('private recipes: storage', () => {
     await assertSucceeds(uploadBytes(ref(st('alice', 'alice@fam.at'), 'recipes/priv/main.jpg'), JPEG, img));
     await assertFails(uploadBytes(ref(st('bob', 'bob@fam.at'), 'comments/priv/new/0.jpg'), JPEG, img));
     await assertSucceeds(uploadBytes(ref(st('admin', 'admin@fam.at'), 'recipes/fam/main.jpg'), JPEG, img));
+    // Private recipe voice audio: author only (not even admins); family recipe audio: author or admin
+    const audio = { contentType: 'audio/webm' };
+    await assertSucceeds(uploadBytes(ref(st('alice', 'alice@fam.at'), 'recipes/priv/audio/v1.webm'), JPEG, audio));
+    await assertFails(uploadBytes(ref(st('admin', 'admin@fam.at'), 'recipes/priv/audio/v2.webm'), JPEG, audio));
+    await assertFails(getBytes(ref(st('bob', 'bob@fam.at'), 'recipes/priv/audio/v1.webm')));
+    await assertFails(getBytes(ref(st('admin', 'admin@fam.at'), 'recipes/priv/audio/v1.webm')));
+    await assertSucceeds(getBytes(ref(st('alice', 'alice@fam.at'), 'recipes/priv/audio/v1.webm')));
+    await assertFails(deleteObject(ref(st('admin', 'admin@fam.at'), 'recipes/priv/audio/v1.webm')));
+    await assertSucceeds(deleteObject(ref(st('alice', 'alice@fam.at'), 'recipes/priv/audio/v1.webm')));
+    await assertSucceeds(uploadBytes(ref(st('admin', 'admin@fam.at'), 'recipes/fam/audio/v1.webm'), JPEG, audio));
+    await assertSucceeds(getBytes(ref(st('bob', 'bob@fam.at'), 'recipes/fam/audio/v1.webm')));
   });
 });
 

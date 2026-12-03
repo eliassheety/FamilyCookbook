@@ -180,12 +180,13 @@ export async function deleteDraftAudio(
   return removed;
 }
 
-/** Voice recordings are personal: delete them from Storage immediately once a draft is saved or discarded. */
+/** Delete draft voice uploads immediately when discarded, or when saved without keeping the audio on the recipe. */
 export const onDraftUpdated = onDocumentUpdated({ document: 'drafts/{draftId}', memory: '256MiB', timeoutSeconds: 60 }, async (event) => {
   const before = event.data?.before.data() as Draft | undefined;
   const after = event.data?.after.data() as Draft | undefined;
   if (!after || before?.status === after.status) return;
   if (after.status !== 'saved' && after.status !== 'discarded') return;
+  if (after.status === 'saved' && after.keepAudio) return;
   const removed = await deleteDraftAudio(after.ownerUid, after.input?.audioPaths);
   if (removed) logger.info('Deleted voice audio for finished draft', { draftId: event.params.draftId, status: after.status, removed });
 });

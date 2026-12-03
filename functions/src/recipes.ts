@@ -49,6 +49,16 @@ async function convertToJpeg(from: string, to: string): Promise<string | null> {
   }
 }
 
+const AUDIO_EXT_RE = /^(webm|m4a|mp4|mp3|ogg|oga|opus|wav|aac|flac|3gp|3gpp)$/;
+
+/** Computes recipes/{id}/audio/ paths removed between two snapshots (for cleanup on edit). */
+export function removedRecipeAudio(recipeId: string, before: unknown, after: unknown): string[] {
+  const prefix = `recipes/${recipeId}/audio/`;
+  const prev = Array.isArray(before) ? before.filter((p): p is string => typeof p === 'string' && p.startsWith(prefix) && !p.includes('..')) : [];
+  const next = new Set(Array.isArray(after) ? after.filter((p): p is string => typeof p === 'string') : []);
+  return prev.filter((p) => !next.has(p));
+}
+
 export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}', memory: '1GiB', timeoutSeconds: 120 }, async (event) => {
   const snap = event.data;
   if (!snap) return;
@@ -56,6 +66,7 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
   const r = snap.data() as Recipe & { draftId?: string };
   const uploadsPrefix = `uploads/${r.addedBy}/`;
   const originalPrefix = `recipes/${id}/original/`;
+  const audioPrefix = `recipes/${id}/audio/`;
   const upd: Record<string, unknown> = {};
 
   // Original photos: copy the author's uploads into the recipe folder (kept forever). Foreign paths are dropped.
@@ -76,6 +87,31 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
   }
   upd.originalImages = originals;
 
+  // Preserved voice recordings: copy author's audio uploads into recipes/{id}/audio/ (kept with the recipe).
+  const keptAudio: string[] = [];
+  const copiedAudioUploads: string[] = [];
+  for (const [i, p] of (Array.isArray(r.originalAudio) ? r.originalAudio.slice(0, 5) : []).entries()) {
+    if (typeof p !== 'string' || p.includes('..')) continue;
+    if (p.startsWith(audioPrefix)) keptAudio.push(p);
+    else if (p.startsWith(uploadsPrefix)) {
+      const ext = extOf(p);
+      if (!AUDIO_EXT_RE.test(ext)) continue;
+      const to = `${audioPrefix}audio-${i}.${ext}`;
+      if (await copyFile(p, to)) {
+        keptAudio.push(to);
+        copiedAudioUploads.push(p);
+      }
+    }
+  }
+  if (Array.isArray(r.originalAudio) || keptAudio.length > 0) upd.originalAudio = keptAudio;
+
+  // Fetch draft once if needed for main image fallback or single-recipe audio upload cleanup.
+  let draftData: Draft | undefined;
+  if (typeof r.draftId === 'string' && r.draftId && !r.draftId.includes('/')) {
+    const d = await db.doc(`drafts/${r.draftId}`).get();
+    draftData = d.data() as Draft | undefined;
+  }
+
   // Main image.
   let main: string | null = typeof r.mainImage === 'string' ? r.mainImage : null;
   if (main && main.startsWith(uploadsPrefix) && !main.includes('..')) {
@@ -84,31 +120,26 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
   } else if (main && !(main.startsWith(`recipes/${id}/`) || main.startsWith(`comments/${id}/`))) {
     main = null;
   }
-  if (!main && typeof r.draftId === 'string' && r.draftId && !r.draftId.includes('/')) {
-    const d = await db.doc(`drafts/${r.draftId}`).get();
-    const draft = d.data() as Draft | undefined;
-    const imageUrl = draft?.ownerUid === r.addedBy ? draft.result?.imageUrl : null;
-    if (imageUrl) {
-      try {
-        const res = await safeFetch(imageUrl, { maxBytes: MAIN_IMAGE_MAX, accept: 'image/*' });
-        // Never store web photos at full size: decode, auto-rotate, fit 1600 px, JPEG ~82, no metadata.
-        if (!detectImageType(res.body)) throw new NotAnImageError('Unknown image signature');
-        const { data } = await resizeToJpeg(res.body, MAIN_IMAGE);
-        const to = mainPathFor(id);
-        await bucket().file(to).save(data, { contentType: 'image/jpeg', resumable: false });
-        main = to;
-      } catch (e) {
-        logger.warn(e instanceof NotAnImageError ? 'Main image is not a usable image' : 'Main image download failed', {
-          recipeId: id,
-          error: String(e),
-        });
-      }
+  if (!main && draftData?.ownerUid === r.addedBy && draftData.result?.imageUrl) {
+    try {
+      const res = await safeFetch(draftData.result.imageUrl, { maxBytes: MAIN_IMAGE_MAX, accept: 'image/*' });
+      // Never store web photos at full size: decode, auto-rotate, fit 1600 px, JPEG ~82, no metadata.
+      if (!detectImageType(res.body)) throw new NotAnImageError('Unknown image signature');
+      const { data } = await resizeToJpeg(res.body, MAIN_IMAGE);
+      const to = mainPathFor(id);
+      await bucket().file(to).save(data, { contentType: 'image/jpeg', resumable: false });
+      main = to;
+    } catch (e) {
+      logger.warn(e instanceof NotAnImageError ? 'Main image is not a usable image' : 'Main image download failed', {
+        recipeId: id,
+        error: String(e),
+      });
     }
   }
   upd.mainImage = main;
 
-  // Apply in a transaction: image fields only if the author has not changed them meanwhile
-  // (e.g. uploaded a main photo while we were copying), counters only if not yet initialised.
+  // Apply in a transaction: media fields only if the author has not changed them meanwhile
+  // (e.g. uploaded a main photo or audio clip while we were copying), counters only if not yet initialised.
   await db.runTransaction(async (tx) => {
     const cur = await tx.get(snap.ref);
     if (!cur.exists) return;
@@ -116,6 +147,9 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
     const write: Record<string, unknown> = { updatedBy: 'system' };
     if (stableStringify(c.mainImage ?? null) === stableStringify(r.mainImage ?? null)) write.mainImage = upd.mainImage;
     if (stableStringify(c.originalImages ?? null) === stableStringify(r.originalImages ?? null)) write.originalImages = upd.originalImages;
+    if ('originalAudio' in upd && stableStringify(c.originalAudio ?? null) === stableStringify(r.originalAudio ?? null)) {
+      write.originalAudio = upd.originalAudio;
+    }
     if (typeof c.commentCount !== 'number') write.commentCount = 0;
     if (typeof c.cookedCount !== 'number') write.cookedCount = 0;
     if (c.version == null) write.version = 1;
@@ -125,6 +159,19 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
     if (c.visibility !== 'private' && c.visibility !== 'family') write.visibility = 'family';
     tx.update(snap.ref, write);
   });
+
+  // For single-recipe drafts, remove the temporary draft upload copies now that recipes/{id}/audio/ holds them.
+  const isMultiDraft = (draftData?.result?.recipes?.length ?? 0) > 1;
+  if (copiedAudioUploads.length && !isMultiDraft) {
+    await Promise.all(
+      copiedAudioUploads.map((p) =>
+        bucket()
+          .file(p)
+          .delete({ ignoreNotFound: true })
+          .catch((e) => logger.warn('Temp voice upload cleanup failed', { recipeId: id, path: p, error: String(e) })),
+      ),
+    );
+  }
 
   // Card thumbnail for whatever mainImage ended up being (also if the author changed it meanwhile).
   await syncThumb(id).catch((e) => logger.warn('Thumbnail sync failed', { recipeId: id, error: String(e) }));
@@ -263,10 +310,24 @@ export const onRecipeUpdated = onDocumentUpdatedWithAuthContext({ document: 'rec
     }
   };
 
+  const audioCleanup = async () => {
+    const removed = removedRecipeAudio(id, b.originalAudio, a.originalAudio);
+    if (!removed.length) return;
+    await Promise.all(
+      removed.map((p) =>
+        bucket()
+          .file(p)
+          .delete({ ignoreNotFound: true })
+          .catch((e) => logger.warn('Removed recipe audio cleanup failed', { recipeId: id, path: p, error: String(e) })),
+      ),
+    );
+  };
+
   const changed = allChanged.filter((k) => !SYSTEM_FIELDS.includes(k));
   const nutritionBackfill = serverWrite && changed.length === 1 && changed[0] === 'nutrition' && !hasNutritionValues(b.nutrition);
   if (!changed.length || nutritionBackfill || changed.every((k) => TRASH_FIELDS.includes(k))) {
     await thumbWork().catch((e) => logger.warn('Thumbnail sync failed', { recipeId: id, error: String(e) }));
+    await audioCleanup();
     return; // bookkeeping only, AI nutrition backfill, or trash / restore → no version
   }
 
@@ -279,4 +340,5 @@ export const onRecipeUpdated = onDocumentUpdatedWithAuthContext({ document: 'rec
   batch.update(after.ref, { version: FieldValue.increment(1) });
   await batch.commit();
   await thumbWork().catch((e) => logger.warn('Thumbnail sync failed', { recipeId: id, error: String(e) }));
+  await audioCleanup();
 });

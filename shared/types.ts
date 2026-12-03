@@ -168,6 +168,8 @@ export interface Recipe {
   /** Storage paths. */
   mainImage?: string | null; // compressed display image
   originalImages: string[]; // full-quality scans/photos of the source (handwritten pages etc.)
+  /** Optional preserved voice recordings (Storage paths under recipes/{id}/audio/…, e.g. a grandparent telling the recipe). */
+  originalAudio?: string[];
   /** Small card image (recipes/{id}/thumb.jpg, ≤ 600px) — written by functions only; null if none could be made. */
   thumbImage?: string | null;
   /** The mainImage path thumbImage was made from (functions only). thumbFor !== mainImage → thumb outdated. */
@@ -298,6 +300,8 @@ export interface Draft {
   input: ImportInput;
   /** Chosen at import ("Erst mal nur für mich"): the edit screen starts with this visibility. */
   visibility?: Visibility;
+  /** True when the user chose to keep voice recordings on the saved recipe (prevents immediate draft audio deletion before copy). */
+  keepAudio?: boolean;
   result?: ExtractionResult;
   possibleDuplicates?: { recipeId: string; title: string; reason: 'same-url' | 'similar-title' }[];
   error?: string;

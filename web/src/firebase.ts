@@ -160,6 +160,15 @@ export async function uploadStorageBlob(path: string, blob: Blob, metadata?: { c
   await uploadBytes(ref(storage, path), blob, metadata);
 }
 
+export async function deleteStorageFile(path: string): Promise<void> {
+  const { storage, ref, deleteObject } = await loadStorage();
+  try {
+    await deleteObject(ref(storage, path));
+  } catch (e) {
+    if ((e as { code?: string })?.code !== 'storage/object-not-found') throw e;
+  }
+}
+
 /** Long-running AI callables (reprocessDraft, translateRecipe) run up to ~300 s server-side. */
 export const AI_CALL_TIMEOUT = 300_000;
 

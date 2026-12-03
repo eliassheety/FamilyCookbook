@@ -14,6 +14,7 @@ import { formatIngredientAmount, servingsFactor } from '../lib/scale';
 import { useWakeLock } from '../lib/wakeLock';
 import { intlLocale } from '../i18n';
 import { StorageImage, resolveImageUrl } from '../components/StorageImage';
+import { StorageAudio } from '../components/StorageAudio';
 import { LabelChip } from '../components/LabelChip';
 import { markSeen } from '../lib/seen';
 import { Icon } from '../components/Icon';
@@ -574,6 +575,29 @@ export default function RecipeView() {
             )}
           </section>
         </div>
+
+        {(recipe.originalAudio?.length ?? 0) > 0 && (
+          <section className="recipe-audio" aria-labelledby="audio-h">
+            <h2 id="audio-h">
+              <Icon name="mic" size={18} /> {t('recipe.originalAudio')}
+            </h2>
+            <p className="hint">{t('recipe.originalAudioHint')}</p>
+            <ul className="voice-clips">
+              {recipe.originalAudio!.map((p, i) => (
+                <li key={p} className="voice-clip">
+                  {recipe.originalAudio!.length > 1 && (
+                    <div className="voice-clip-head">
+                      <span className="voice-clip-title">
+                        <strong>{t('voice.partN', { n: i + 1 })}</strong>
+                      </span>
+                    </div>
+                  )}
+                  <StorageAudio path={p} label={t('voice.partN', { n: i + 1 })} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {recipe.originalImages.length > 0 && (
           <section aria-labelledby="orig-h">
