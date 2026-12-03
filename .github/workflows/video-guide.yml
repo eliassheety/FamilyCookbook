@@ -1,0 +1,88 @@
+name: Build Showcase Videos
+# Generates family-cookbook-75s-en.mp4 and family-cookbook-75s-ar.mp4 using the local Firebase
+# emulators (demo data only, zero production credentials) + Gemini 3.8 Flash TTS (GEMINI_API_KEY).
+# Trigger manually from GitHub Actions after Arabic VO text is approved.
+on:
+  workflow_dispatch:
+    inputs:
+      lang:
+        description: 'Language(s) to render (both, en, or ar)'
+        required: true
+        default: 'both'
+        type: choice
+        options: [both, en, ar]
+      publish_release:
+        description: 'Upload MP4s + SRTs to GitHub Release guide-v1'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-v14
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: npm ci --prefix web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - name: Verify Gemini TTS secret is configured
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY secret is empty — refusing to build silent videos."
+            exit 1
+          fi
+      - name: Render English & Arabic showcase videos
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ "${{ inputs.lang }}" = "both" ] || [ "${{ inputs.lang }}" = "en" ]; then
+            npm run video -- --lang en
+          fi
+          if [ "${{ inputs.lang }}" = "both" ] || [ "${{ inputs.lang }}" = "ar" ]; then
+            npm run video -- --lang ar --skip-build
+          fi
+      - name: Upload video + sample frames artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: showcase-videos-${{ github.run_id }}
+          path: |
+            scripts/video/.work/out/*.mp4
+            scripts/video/.work/frames/**/*.png
+            scripts/video/subtitles-*.srt
+          retention-days: 30
+      - name: Publish to GitHub Release guide-v1
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Never publish silent mock renders to the release.
+          for d in scripts/video/.work/audio/*/durations.json; do
+            if grep -q '"mock": true' "$d"; then
+              echo "::error::Refusing to publish mock (silent) audio from $d"
+              exit 1
+            fi
+          done
+          if ! gh release view guide-v1 >/dev/null 2>&1; then
+            gh release create guide-v1 \
+              --title "Family Cookbook — 75s Showcase Videos (guide-v1)" \
+              --notes "Portrait 1080x1920 WhatsApp-ready showcase videos in English and Lebanese Arabic, generated from emulator demo data with Gemini 3.8 Flash TTS."
+          fi
+          for f in scripts/video/.work/out/family-cookbook-75s-*.mp4 scripts/video/subtitles-*.srt; do
+            [ -f "$f" ] && gh release upload guide-v1 "$f" --clobber
+          done

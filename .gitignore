@@ -15,3 +15,6 @@ coverage/
 web/e2e/artifacts/
 web/e2e/.build/
 web/e2e/.emu/
+# video showcase pipeline build output (MP4s are uploaded as GitHub release assets, never committed)
+scripts/video/.work/
+
