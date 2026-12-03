@@ -7,18 +7,19 @@ export type VideoLang = 'en' | 'ar';
 export const TTS_MODEL = 'gemini-3.8-flash-tts';
 
 /** Warm, friendly narrator voices (prebuilt voices supported by gemini-3.8-flash-tts). */
-export const TTS_VOICES: Record<VideoLang, { voiceName: string; style: string; languageCode: string }> = {
+export const TTS_VOICES: Record<VideoLang, { voiceName: string; style: string; languageCode?: string }> = {
   en: {
     voiceName: 'Sulafat',
     languageCode: 'en-US',
     style:
-      'Speak in a warm, calm, friendly, unhurried family-kitchen narration tone — natural and conversational, not fast or salesy.',
+      'Warm, calm, friendly, unhurried family-kitchen narrator — natural and conversational, not fast or salesy.',
   },
   ar: {
     voiceName: 'Sulafat',
-    languageCode: 'ar-LB',
+    // Omit languageCode for Arabic (Gemini 3.8 auto-detects Arabic; ar-LB is not an official BCP-47 code
+    // in Gemini TTS and risks HTTP 400). Use a clear Beirut persona + pronunciation cues in speechMetadata.style.
     style:
-      'Speak in authentic, natural Lebanese Arabic dialect (Beirut/Mount Lebanon everyday accent, NOT Modern Standard Arabic / Fusha). Warm, calm, welcoming family tone, clear and unhurried. Pronounce English app names like Family Cookbook and Safari naturally.',
+      'Warm, calm, welcoming host from Beirut speaking natural everyday Lebanese Arabic — soft glottal stop for ق, Beiruti vowels and cadence, never Modern Standard Arabic (Fusha). Unhurried family tone; pronounce English names like Family Cookbook and Safari naturally.',
   },
 };
 
