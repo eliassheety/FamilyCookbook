@@ -565,12 +565,16 @@ export async function composeVideo(
   const srtPath = join(DIR, `subtitles-${lang}.srt`);
   writeFileSync(srtPath, srtContent, 'utf8');
 
-  // Extract 3 sample frames (+ iOS Safari BiDi check frame) for PR review
-  const findStart = (id: string) => sceneTimeline.find((s) => s.id === id)?.startSec ?? 0;
+  // Extract 3 sample frames (+ iOS Safari BiDi check frame) for PR review, clamped within each scene
+  const sampleAt = (id: string, offsetSec: number) => {
+    const s = sceneTimeline.find((x) => x.id === id);
+    if (!s) return 0;
+    return s.startSec + Math.min(offsetSec, Math.max(0.2, s.durationSec - 0.5));
+  };
   const sampleSpecs: [string, number][] = [
-    [`sample-1-filters-${lang}.png`, findStart('filters_recipe') + 3.0],
-    [`sample-2-recipe-${lang}.png`, findStart('filters_recipe') + 13.5],
-    [`sample-3-ios-install-${lang}.png`, findStart('install_ios') + 3.2],
+    [`sample-1-filters-${lang}.png`, sampleAt('filters_recipe', 3.0)],
+    [`sample-2-recipe-${lang}.png`, sampleAt('filters_recipe', 13.5)],
+    [`sample-3-ios-install-${lang}.png`, sampleAt('install_ios', 3.2)],
   ];
   const sampleFrames: string[] = [];
   for (const [name, ts] of sampleSpecs) {

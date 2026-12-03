@@ -77,7 +77,7 @@ async function synthesizeGeminiTts(text: string, lang: VideoLang, apiKey: string
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: {
-        languageCode: cfg.languageCode,
+        ...(cfg.languageCode ? { languageCode: cfg.languageCode } : {}),
         voiceConfig: {
           prebuiltVoiceConfig: {
             voiceName: cfg.voiceName,
@@ -198,13 +198,17 @@ export async function generateVoiceTracks(
       } else {
         const maxExpectedSec = Math.max(scene.targetSec * 1.5, text.length / 5.5);
         for (let take = 1; take <= 3; take++) {
-          console.log(`[video:tts] ${lang}/${scene.id} → ${TTS_MODEL} (${TTS_VOICES[lang].voiceName}, ${TTS_VOICES[lang].languageCode}, take ${take})`);
+          console.log(`[video:tts] ${lang}/${scene.id} → ${TTS_MODEL} (${TTS_VOICES[lang].voiceName}, take ${take})`);
           const bytes = await synthesizeGeminiTts(text, lang, apiKey);
           writeFileSync(rawWav, bytes);
           normalizeWav(rawWav, wav);
           const dur = probeDurationSec(wav);
-          if (dur <= maxExpectedSec || take === 3) break;
-          console.warn(`[video:tts] ${lang}/${scene.id} take ${take} unusually long (${dur.toFixed(1)}s > ${maxExpectedSec.toFixed(1)}s) — retrying`);
+          if (dur <= maxExpectedSec) break;
+          if (take < 3) {
+            console.warn(`[video:tts] ${lang}/${scene.id} take ${take} unusually long (${dur.toFixed(1)}s > ${maxExpectedSec.toFixed(1)}s) — retrying`);
+          } else {
+            console.warn(`[video:tts] ${lang}/${scene.id} take 3 accepted despite long duration (${dur.toFixed(1)}s > ${maxExpectedSec.toFixed(1)}s)`);
+          }
         }
       }
     }
