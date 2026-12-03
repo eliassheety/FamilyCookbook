@@ -95,6 +95,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           const m = snap.data() as Member;
           localStorage.setItem(MEMBER_CACHE, JSON.stringify({ key, role: m.role, displayName: m.displayName }));
           // Avoid a full-tree re-render right during LCP if the live doc matches the cached member fields.
+          // Note: intentionally compares only email/role/displayName (the Member fields read via useSession());
+          // extend this check if a consumer later relies on live updates to uid/addedBy/addedAt.
           setMember((prev) =>
             prev && prev.email === m.email && prev.role === m.role && (prev.displayName ?? '') === (m.displayName ?? '') ? prev : m,
           );

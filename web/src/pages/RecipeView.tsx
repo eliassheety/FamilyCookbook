@@ -161,7 +161,7 @@ export default function RecipeView() {
   const lang = i18n.language as Lang;
   const nav = useNavigate();
   const toast = useToast();
-  const { recipeById, recipesLoaded, labelById, favoriteIds, personByUid } = useCookbook();
+  const { recipeById, recipesLoaded, labelsLoaded, labelById, favoriteIds, personByUid } = useCookbook();
   const { user, isAdmin } = useMemberSession();
   const liveRecipe = recipeById.get(id);
   const [directRecipe, setDirectRecipe] = useState<{ id: string; doc: RecipeDoc | null } | null>(null);
@@ -397,11 +397,17 @@ export default function RecipeView() {
 
         {recipe.labels.length > 0 && (
           <div className="chips">
-            {recipe.labels.map((l) => (
-              <Link key={l} to={`/?l=${encodeURIComponent(l)}`} className="chip-link">
-                <LabelChip id={l} label={labelById.get(l)} />
-              </Link>
-            ))}
+            {labelsLoaded
+              ? recipe.labels.map((l) => (
+                  <Link key={l} to={`/?l=${encodeURIComponent(l)}`} className="chip-link">
+                    <LabelChip id={l} label={labelById.get(l)} />
+                  </Link>
+                ))
+              : recipe.labels.map((l) => (
+                  <span key={l} className="chip chip-placeholder" aria-hidden="true">
+                    &nbsp;
+                  </span>
+                ))}
           </div>
         )}
 

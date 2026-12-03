@@ -126,8 +126,7 @@ export function CookbookProvider({ children }: { children: ReactNode }) {
         for (const r of parts.mine) byId.set(r.id, r);
         setRecipes([...byId.values()]);
         setLoaded(true);
-        // Defer secondary people lists past LCP so Home's initial paint & cards aren't re-rendered mid-paint.
-        if (!secondaryStarted.current && !secondaryTimer) secondaryTimer = setTimeout(startSecondary, 1200);
+        if (!secondaryStarted.current && !secondaryTimer) secondaryTimer = setTimeout(startSecondary, 250);
       };
       const recipeListener = (key: keyof typeof parts) =>
         onSnapshot(

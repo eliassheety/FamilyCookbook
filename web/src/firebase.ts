@@ -112,6 +112,7 @@ export async function initFirebase(): Promise<void> {
  * that firebase/storage's getDownloadURL uses, keeping the Storage SDK out of the startup bundle.
  */
 export async function fetchStorageDownloadUrl(path: string): Promise<string> {
+  await auth.authStateReady();
   const origin = useEmulators()
     ? `http://${location.hostname}:${emulatorPort(import.meta.env.VITE_EMULATOR_STORAGE_PORT, 9199)}`
     : 'https://firebasestorage.googleapis.com';
@@ -119,11 +120,28 @@ export async function fetchStorageDownloadUrl(path: string): Promise<string> {
   const idToken = await auth.currentUser?.getIdToken().catch(() => undefined);
   const headers: Record<string, string> = {};
   if (idToken) headers.Authorization = `Firebase ${idToken}`;
-  const res = await fetch(base, { headers });
-  if (!res.ok) throw new Error(`Storage metadata HTTP ${res.status}`);
-  const meta = (await res.json()) as { downloadTokens?: string };
-  const dlToken = meta.downloadTokens?.split(',')[0]?.trim();
-  return dlToken ? `${base}?alt=media&token=${encodeURIComponent(dlToken)}` : `${base}?alt=media`;
+
+  const delays = [300, 900];
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    try {
+      const res = await fetch(base, { headers });
+      if (res.ok) {
+        const meta = (await res.json()) as { downloadTokens?: string };
+        const dlToken = meta.downloadTokens?.split(',')[0]?.trim();
+        if (!dlToken) throw new Error('Storage object has no download token');
+        return `${base}?alt=media&token=${encodeURIComponent(dlToken)}`;
+      }
+      // Retry only transient server/rate-limit errors; 401/403/404 are permanent.
+      if (res.status !== 429 && res.status < 500) throw new Error(`Storage metadata HTTP ${res.status}`);
+      lastErr = new Error(`Storage metadata HTTP ${res.status}`);
+    } catch (e) {
+      if (e instanceof Error && /^(Storage metadata HTTP 4(?!29)|Storage object has no download token)/.test(e.message)) throw e;
+      lastErr = e;
+    }
+    if (attempt < delays.length) await new Promise((r) => setTimeout(r, delays[attempt]));
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 
 // The Storage SDK is loaded on first upload, not at startup (photo/audio uploads are user actions).
