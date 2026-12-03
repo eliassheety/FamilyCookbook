@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Lang } from '@shared/types';
-import { prepareSignIn, useSession } from '../data/session';
+import { emailKey, prepareSignIn, useSession } from '../data/session';
 import { LANGS, LANG_NAMES, setLanguage } from '../i18n';
-import { errorMessage } from '../components/States';
+import { classifyEmailLinkError, isValidEmail, type EmailLinkErrorKind } from '../lib/authLink';
+import { Spinner, errorMessage } from '../components/States';
+
+const RESEND_COOLDOWN_SEC = 30;
 
 export function LanguageSwitch() {
   const { i18n } = useTranslation();
@@ -20,34 +23,189 @@ export function LanguageSwitch() {
 
 export default function SignIn() {
   const { t } = useTranslation();
-  const { signIn } = useSession();
-  const [busy, setBusy] = useState(false);
+  const { signIn, sendEmailLink, completeEmailLink, emailLinkCompleting, emailLinkPending, emailLinkError, clearEmailLink } = useSession();
+  const [busy, setBusy] = useState<'google' | 'email' | null>(null);
+  const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   useEffect(prepareSignIn, []);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const id = window.setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearInterval(id);
+  }, [cooldown]);
+
+  function labelForError(kind: EmailLinkErrorKind): string {
+    switch (kind) {
+      case 'expired':
+        return t('auth.emailLinkExpired');
+      case 'invalid':
+        return t('auth.invalidEmail');
+      case 'tooMany':
+        return t('auth.tooManyRequests');
+      default:
+        return t('auth.emailLinkFailed');
+    }
+  }
+
+  const displayedError = err ?? (emailLinkError ? labelForError(emailLinkError) : null);
+
+  async function onSendLink(target: string) {
+    const clean = emailKey(target);
+    if (!isValidEmail(clean)) {
+      setErr(t('auth.invalidEmail'));
+      return;
+    }
+    setBusy('email');
+    setErr(null);
+    try {
+      await sendEmailLink(clean);
+      setSentTo(clean);
+      setCooldown(RESEND_COOLDOWN_SEC);
+    } catch (e) {
+      setErr(labelForError(classifyEmailLinkError(e).kind));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function onCompleteLink() {
+    const clean = emailKey(email);
+    if (!isValidEmail(clean)) {
+      setErr(t('auth.invalidEmail'));
+      return;
+    }
+    setBusy('email');
+    setErr(null);
+    try {
+      await completeEmailLink(clean);
+    } catch (e) {
+      const { kind, deadLink } = classifyEmailLinkError(e);
+      if (deadLink) clearEmailLink();
+      setErr(labelForError(kind));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <div className="welcome">
       <div className="welcome-plate">
         <img src="/icons/icon-192.png" alt="" width={88} height={88} />
         <h1 className="wordmark">{t('app.name')}</h1>
         <p className="welcome-tagline">{t('auth.tagline')}</p>
-        <button
-          className="btn btn-primary btn-lg"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setErr(null);
-            try {
-              await signIn();
-            } catch (e) {
-              setErr(errorMessage(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          <GoogleG /> {busy ? t('auth.signingIn') : t('auth.signIn')}
-        </button>
-        {err && <p className="form-error">{t('common.error', { message: err })}</p>}
+
+        {emailLinkCompleting ? (
+          <div className="auth-sent" role="status" aria-live="polite">
+            <Spinner />
+            <p>{t('auth.signingIn')}</p>
+          </div>
+        ) : emailLinkPending ? (
+          <form
+            className="auth-email-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void onCompleteLink();
+            }}
+          >
+            <p className="auth-hint">{t('auth.confirmEmailHint')}</p>
+            <input
+              type="email"
+              dir="ltr"
+              autoComplete="email"
+              inputMode="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t('auth.emailPlaceholder')}
+              aria-label={t('auth.emailLabel')}
+              required
+            />
+            <button type="submit" className="btn btn-primary btn-lg" disabled={busy !== null}>
+              {busy === 'email' ? t('auth.signingIn') : t('auth.completeEmailSignIn')}
+            </button>
+            <button type="button" className="btn btn-link" onClick={clearEmailLink} disabled={busy !== null}>
+              {t('common.cancel')}
+            </button>
+          </form>
+        ) : sentTo ? (
+          <div className="auth-sent" role="status" aria-live="polite">
+            <h2>{t('auth.emailLinkSentTitle')}</h2>
+            <p>{t('auth.emailLinkSentBody', { email: sentTo })}</p>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => void onSendLink(sentTo)}
+                disabled={busy !== null || cooldown > 0}
+              >
+                {busy === 'email' ? t('common.sending') : cooldown > 0 ? t('auth.resendWait', { seconds: cooldown }) : t('auth.resendLink')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-link"
+                onClick={() => {
+                  setSentTo(null);
+                  setCooldown(0);
+                  setErr(null);
+                }}
+                disabled={busy !== null}
+              >
+                {t('auth.otherEmail')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <button
+              className="btn btn-primary btn-lg auth-google-btn"
+              disabled={busy !== null}
+              onClick={async () => {
+                setBusy('google');
+                setErr(null);
+                try {
+                  await signIn();
+                } catch (e) {
+                  setErr(errorMessage(e));
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            >
+              <GoogleG /> {busy === 'google' ? t('auth.signingIn') : t('auth.signIn')}
+            </button>
+
+            <div className="auth-divider" aria-hidden="true">
+              <span>{t('auth.or')}</span>
+            </div>
+
+            <form
+              className="auth-email-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void onSendLink(email);
+              }}
+            >
+              <input
+                type="email"
+                dir="ltr"
+                autoComplete="email"
+                inputMode="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t('auth.emailPlaceholder')}
+                aria-label={t('auth.emailLabel')}
+              />
+              <button type="submit" className="btn btn-soft btn-lg" disabled={busy !== null}>
+                {busy === 'email' ? t('common.sending') : t('auth.sendEmailLink')}
+              </button>
+              <p className="auth-hint">{t('auth.emailLinkHint')}</p>
+            </form>
+          </>
+        )}
+
+        {displayedError && <p className="form-error">{displayedError}</p>}
       </div>
       <LanguageSwitch />
     </div>

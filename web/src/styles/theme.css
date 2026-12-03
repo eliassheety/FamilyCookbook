@@ -512,6 +512,70 @@ select.ing-unit option {
   border: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
 }
+.auth-google-btn {
+  width: 100%;
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  margin-block: 2px;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.auth-email-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.auth-email-form input {
+  width: 100%;
+  min-height: var(--tap-min);
+  text-align: left;
+}
+.auth-email-form .btn {
+  width: 100%;
+}
+.auth-hint {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+.auth-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.auth-sent h2 {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  margin: 0;
+}
+.auth-sent p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+}
+.auth-sent .btn-row {
+  justify-content: center;
+  flex-wrap: wrap;
+}
 
 /* ───────────── Chips & Category Dots ───────────── */
 

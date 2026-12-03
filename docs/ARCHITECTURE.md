@@ -22,7 +22,7 @@ docs/              architecture, setup guide, iPhone Shortcut guide
 - Secrets (defineSecret): `ANTHROPIC_API_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`.
 - Params (defineString): `INITIAL_ADMINS` (comma-separated emails), `AI_MODEL` (default `claude-sonnet-5-5`), `AI_MODEL_FAST` (default `claude-haiku-5-5`), `APP_URL` (default `https://${GCLOUD_PROJECT}.web.app`).
 - Web app reads its Firebase config from `/__/firebase/init.json` (served automatically by Firebase Hosting) — no project id hard-coded. For local dev: `web/.env.local` with `VITE_FIREBASE_*`.
-- Auth: Google sign-in only. A user is a member iff `members/{lower(email)}` exists and `email_verified == true`.
+- Auth: Google sign-in and passwordless email sign-in links (both produce `email_verified == true`). A user is a member iff `members/{lower(email)}` exists and `email_verified == true`.
 - Default Arabic dialect for Arabizi/Arabic: Lebanese.
 - Timestamps: always `serverTimestamp()`.
 
