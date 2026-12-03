@@ -54,6 +54,13 @@ jobs:
             web/e2e/artifacts/screens
             web/e2e/artifacts/lighthouse
             web/e2e/artifacts/violations
-          retention-days: 3
+          retention-days: 5
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mobile-checks-debug-${{ github.run_id }}
+          path: web/e2e/artifacts/test-results
+          retention-days: 5
           if-no-files-found: ignore
 
