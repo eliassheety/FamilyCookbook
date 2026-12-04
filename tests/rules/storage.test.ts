@@ -101,4 +101,15 @@ describe('storage', () => {
     await assertFails(deleteObject(ref(bob(), 'recipes/r1/original/0.jpg')));
     await assertSucceeds(deleteObject(ref(alice(), 'recipes/r1/original/0.jpg')));
   });
+  it('recipe audio: members read, author uploads/deletes audio only, non-audio and non-authors blocked', async () => {
+    const audio = { contentType: 'audio/webm' };
+    await assertSucceeds(uploadBytes(ref(alice(), 'recipes/r1/audio/a1.webm'), JPEG, audio));
+    await assertFails(uploadBytes(ref(bob(), 'recipes/r1/audio/a2.webm'), JPEG, audio));
+    await assertFails(uploadBytes(ref(eve(), 'recipes/r1/audio/a3.webm'), JPEG, audio));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r1/audio/not-audio.jpg'), JPEG, img));
+    await assertSucceeds(getBytes(ref(bob(), 'recipes/r1/audio/a1.webm')));
+    await assertFails(getBytes(ref(eve(), 'recipes/r1/audio/a1.webm')));
+    await assertFails(deleteObject(ref(bob(), 'recipes/r1/audio/a1.webm')));
+    await assertSucceeds(deleteObject(ref(alice(), 'recipes/r1/audio/a1.webm')));
+  });
 });

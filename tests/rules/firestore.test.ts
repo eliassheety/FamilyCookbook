@@ -236,6 +236,38 @@ describe('drafts', () => {
     );
     await assertFails(setDoc(doc(as('bob'), 'drafts/dv6'), { ...base, input: { text: 'hi', spokenLang: 'fr' } }));
     await assertFails(setDoc(doc(as('bob'), 'drafts/dv7'), { ...base, input: { text: 'hi', spoken: 'yes' } }));
+    // keepAudio boolean flag on draft save
+    await assertSucceeds(updateDoc(doc(as('bob'), 'drafts/dv1'), { status: 'saved', keepAudio: true, updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as('bob'), 'drafts/dv2'), { status: 'saved', keepAudio: 'yes', updatedAt: serverTimestamp() }));
+  });
+  it('recipes.originalAudio: only own uploads or same-recipe audio paths (max 5)', async () => {
+    await assertSucceeds(
+      setDoc(doc(as('alice'), 'recipes/d1'), {
+        originalLanguage: 'ar',
+        text: { original: { title: 'Kibbeh', ingredients: [], steps: [] } },
+        source: { type: 'manual' },
+        addedBy: 'alice',
+        addedByName: 'Alice',
+        draftId: 'd1',
+        originalAudio: ['0', '1', '2', '3', '4'].map((n) => `uploads/alice/d1/audio-${n}.webm`),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(updateDoc(doc(as('alice'), 'recipes/r1'), { originalAudio: ['recipes/r1/audio/clip.webm'], updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'recipes/r1'), { originalAudio: ['recipes/r1/audio/clip.m4a'], updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(as('alice'), 'recipes/r1'), { originalAudio: [], updatedAt: serverTimestamp() }));
+    // Reject cross-recipe audio path, foreign user's upload, path traversal, non-string, and >5 clips
+    await assertFails(updateDoc(doc(as('alice'), 'recipes/r1'), { originalAudio: ['recipes/r2/audio/clip.webm'], updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as('alice'), 'recipes/r1'), { originalAudio: ['uploads/bob/d1/audio-0.webm'], updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as('alice'), 'recipes/r1'), { originalAudio: ['recipes/r1/audio/..'], updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(as('alice'), 'recipes/r1'), { originalAudio: [123], updatedAt: serverTimestamp() }));
+    await assertFails(
+      updateDoc(doc(as('alice'), 'recipes/r1'), {
+        originalAudio: ['0', '1', '2', '3', '4', '5'].map((n) => `recipes/r1/audio/a${n}.webm`),
+        updatedAt: serverTimestamp(),
+      }),
+    );
   });
 });
 

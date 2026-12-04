@@ -1388,6 +1388,32 @@ html[data-text-size='large'] .nav-item {
   max-width: 100%;
   height: 44px;
 }
+.voice-audio-loading {
+  width: 100%;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+.recipe-audio h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.recipe-audio .hint,
+.recipe-audio-group .hint {
+  margin: 0 0 10px;
+}
+.recipe-audio-group .voice-clips {
+  margin-top: 10px;
+}
+.recipe-audio-group .btn-row {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.recipe-audio-group .btn-row > .btn {
+  flex: 1 1 200px;
+  width: auto;
+}
 
 .voice-live-pill {
   display: inline-flex;

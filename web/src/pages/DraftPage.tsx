@@ -14,6 +14,7 @@ import { tsToDate, type DraftDoc } from '../data/types';
 import { emptyText } from '../lib/recipeText';
 import { PageHeader } from '../components/Layout';
 import { RecipeEditor } from '../components/RecipeEditor';
+import { DraftKeepAudio } from '../components/RecipeAudioEditor';
 import { Empty, ErrorState, Spinner, errorMessage } from '../components/States';
 import { useToast } from '../components/Toast';
 import { Icon } from '../components/Icon';
@@ -65,6 +66,8 @@ export default function DraftPage() {
   const [retrying, setRetrying] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [pick, setPick] = useState<number | null>(null);
+  const [keepAudio, setKeepAudio] = useState(true);
+  const [keptAnyAudio, setKeptAnyAudio] = useState(false);
   const { recipeById } = useCookbook();
   const processing = draft?.status === 'processing';
   useEffect(() => {
@@ -195,7 +198,8 @@ export default function DraftPage() {
     const any = found.some((_, i) => savedId(i));
     if (found.some((_, i) => !savedId(i)) && !confirm(t('draft.finishConfirm'))) return;
     try {
-      await setDraftStatus(id, any ? 'saved' : 'discarded');
+      const hasAudio = (draft?.input.audioPaths?.length ?? 0) > 0;
+      await setDraftStatus(id, any ? 'saved' : 'discarded', any && hasAudio ? keptAnyAudio : undefined);
       nav(any ? '/' : '/drafts', { replace: true });
     } catch (e) {
       toast(t('common.error', { message: errorMessage(e) }), 'error');
@@ -259,6 +263,7 @@ export default function DraftPage() {
     );
 
   const index = pick ?? 0;
+  const draftAudioPaths = draft.input.audioPaths ?? [];
   return (
     <div className="page page-wide">
       <PageHeader title={multi ? t('draft.recipeN', { n: index + 1 }) : t('edit.newTitle')} back>
@@ -280,7 +285,13 @@ export default function DraftPage() {
         sourceText={[draft.input.url, draft.input.text, draft.result?.transcript].filter(Boolean).join('\n\n') || undefined}
         warnings={multi ? [] : warnings}
         duplicates={draft.possibleDuplicates ?? []}
+        extraSection={
+          draftAudioPaths.length > 0 ? (
+            <DraftKeepAudio audioPaths={draftAudioPaths} keep={keepAudio} onChange={setKeepAudio} />
+          ) : undefined
+        }
         onSave={async (data, _message, visibility) => {
+          const keepThisAudio = draftAudioPaths.length > 0 && keepAudio;
           const recipeId = await createRecipe({
             id: draftRecipeId(id, index),
             draftId: id,
@@ -288,12 +299,15 @@ export default function DraftPage() {
             uid: user.uid,
             name: displayName,
             originalImages: draft.input.imagePaths ?? [],
+            originalAudio: keepThisAudio ? draftAudioPaths : undefined,
             visibility,
           });
+          const nextKeptAny = keptAnyAudio || keepThisAudio;
+          if (keepThisAudio) setKeptAnyAudio(true);
           toast(t('edit.saved'));
           const rest = found.filter((_, i) => i !== index && !savedId(i));
           if (!multi || rest.length === 0) {
-            await setDraftStatus(id, 'saved');
+            await setDraftStatus(id, 'saved', draftAudioPaths.length > 0 ? nextKeptAny : undefined);
             nav(`/r/${recipeId}`, { replace: true });
           } else setPick(null);
         }}

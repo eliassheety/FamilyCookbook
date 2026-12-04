@@ -90,7 +90,7 @@ service cloud.firestore {
     function recipeKeys() {
       return ['originalLanguage', 'text', 'servings', 'prepMinutes', 'cookMinutes', 'totalMinutes',
               'labels', 'removedLabels', 'manualLabels', 'source', 'addedBy', 'addedByName',
-              'mainImage', 'originalImages', 'flags', 'cookedCount', 'commentCount',
+              'mainImage', 'originalImages', 'originalAudio', 'flags', 'cookedCount', 'commentCount',
               'createdAt', 'updatedAt', 'deletedAt', 'deletedBy', 'version', 'draftId', 'updatedBy',
               'thumbImage', 'thumbFor', 'visibility', 'publishedAt', 'nutrition'];
     }
@@ -125,6 +125,21 @@ service cloud.firestore {
         && optNutrient(n.perServing, 'fat') && optNutrient(n.perServing, 'saturatedFat')
         && optNutrient(n.perServing, 'fiber') && optNutrient(n.perServing, 'salt'));
     }
+    function okAudio(p, r, o) {
+      return p is string && p.size() <= 500 && !p.matches('.*(^|/)\\.\\.(/|$).*')
+        && (p.matches('^recipes/' + r + '/audio/[^/]+$') || p.matches('^uploads/' + o + '/[^/]+/[^/]+$'));
+    }
+    function validRecipeAudio(r, d) {
+      let a = d.originalAudio;
+      let o = d.addedBy;
+      return a is list && a.size() <= 5
+        && (a.size() == 0 || (r.matches('^[A-Za-z0-9_-]+$') && o.matches('^[A-Za-z0-9_-]+$')
+          && okAudio(a[0], r, o)
+          && (a.size() < 2 || okAudio(a[1], r, o))
+          && (a.size() < 3 || okAudio(a[2], r, o))
+          && (a.size() < 4 || okAudio(a[3], r, o))
+          && (a.size() < 5 || okAudio(a[4], r, o))));
+    }
     function validRecipeBase(d) {
       return d.keys().hasOnly(recipeKeys())
         && d.keys().hasAll(['text', 'source', 'addedBy', 'addedByName', 'createdAt', 'updatedAt'])
@@ -141,9 +156,10 @@ service cloud.firestore {
         && optString(d, 'draftId', 100)
         && d.get('visibility', 'family') in ['family', 'private'];
     }
-    function validRecipe(d) { return validRecipeBase(d) && validNutrition(d); }
+    function validRecipe(d) { return validRecipeBase(d) && (!('nutrition' in d) || validNutrition(d)); }
     function recipeCreateOk(recipeId, d) {
       return validRecipe(d)
+        && (!('originalAudio' in d) || validRecipeAudio(recipeId, d))
         && d.addedBy == uid()
         && d.createdAt == request.time
         && d.updatedAt == request.time
@@ -165,7 +181,7 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/drafts/$(d.draftId))
               && get(/databases/$(database)/documents/drafts/$(d.draftId)).data.ownerUid == uid()));
     }
-    function recipeUpdateOk(ck) {
+    function recipeUpdateOk(recipeId, ck) {
       let d = incoming();
       let e = existing();
       return !ck.hasAny(['addedBy', 'addedByName', 'createdAt', 'commentCount', 'cookedCount', 'version', 'draftId', 'thumbImage', 'thumbFor'])
@@ -176,6 +192,7 @@ service cloud.firestore {
             || (d.deletedAt == null && d.get('deletedBy', null) == null))
         && (!('deletedBy' in ck) || 'deletedAt' in ck)
         && (!('nutrition' in ck) || validNutrition(d))
+        && (!('originalAudio' in ck) || !('originalAudio' in d) || validRecipeAudio(recipeId, d))
         // Visibility: unchanged, or the author shares a private recipe with the family (publishedAt = now).
         // A family recipe can never become private again (others may have commented, favorited, collected it).
         && ((!('publishedAt' in ck) && visibilityOf(d) == visibilityOf(e))
@@ -201,7 +218,7 @@ service cloud.firestore {
       // (Written against the changed-keys set once — rules have a budget of 1000 expressions per request.)
       allow update: if isMember() && isRecipeAuthorOrAdmin()
         && validRecipeBase(incoming())
-        && recipeUpdateOk(request.resource.data.diff(resource.data).affectedKeys());
+        && recipeUpdateOk(recipeId, request.resource.data.diff(resource.data).affectedKeys());
 
       allow delete: if false; // soft delete via deletedAt; purged by functions
 
@@ -371,8 +388,9 @@ service cloud.firestore {
         && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       // Owner may mark saved/discarded (and adjust input before reprocessDraft). Results are written by functions.
       allow update: if isMember() && existing().ownerUid == uid()
-        && changedKeys().hasOnly(['status', 'input', 'updatedAt'])
+        && changedKeys().hasOnly(['status', 'input', 'keepAudio', 'updatedAt'])
         && (unchanged('status') || incoming().status in ['saved', 'discarded'])
+        && (!('keepAudio' in incoming()) || incoming().keepAudio is bool)
         && validInput(incoming().input)
         && incoming().updatedAt == request.time;
       allow delete: if isMember() && existing().ownerUid == uid();

@@ -83,8 +83,24 @@ export async function createDraft(opts: {
   return draftRef.id;
 }
 
-export async function setDraftStatus(id: string, status: 'saved' | 'discarded') {
-  await updateDoc(doc(db, 'drafts', id), { status, updatedAt: serverTimestamp() });
+export async function setDraftStatus(id: string, status: 'saved' | 'discarded', keepAudio?: boolean) {
+  await updateDoc(doc(db, 'drafts', id), {
+    status,
+    ...(keepAudio !== undefined ? { keepAudio } : {}),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Uploads a voice recording directly into a recipe's audio folder (author/admin only). */
+export async function uploadRecipeAudio(recipeId: string, blob: Blob): Promise<string> {
+  const { normalizeUploadAudioType, MAX_VOICE_BYTES } = await import('../lib/voice');
+  if (blob.size > MAX_VOICE_BYTES) throw new Error('Audio clip is over 20 MB.');
+  const info = normalizeUploadAudioType(blob);
+  if (!info) throw new Error('Unsupported audio format.');
+  const suffix = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 12) : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `recipes/${recipeId}/audio/${suffix}.${info.ext}`;
+  await uploadStorageBlob(path, blob, { contentType: info.contentType, cacheControl: 'private, max-age=31536000' });
+  return path;
 }
 
 /**
@@ -99,6 +115,7 @@ export async function createRecipe(opts: {
   uid: string;
   name: string;
   originalImages: string[];
+  originalAudio?: string[];
   visibility?: Visibility;
 }): Promise<string> {
   const draftId = opts.draftId ?? opts.id;
@@ -109,6 +126,7 @@ export async function createRecipe(opts: {
     addedByName: opts.name,
     mainImage: null,
     originalImages: opts.originalImages,
+    ...(opts.originalAudio?.length ? { originalAudio: opts.originalAudio } : {}),
     cookedCount: 0,
     commentCount: 0,
     deletedAt: null,
@@ -150,7 +168,7 @@ export async function publishRecipe(id: string) {
   await updateDoc(doc(db, 'recipes', id), { visibility: 'family', publishedAt: serverTimestamp(), updatedAt: serverTimestamp() });
 }
 
-export async function updateRecipe(id: string, data: Partial<EditableRecipe> & { mainImage?: string | null }) {
+export async function updateRecipe(id: string, data: Partial<EditableRecipe> & { mainImage?: string | null; originalAudio?: string[] }) {
   // version is bumped by onRecipeUpdated (rules forbid clients changing it)
   await updateDoc(doc(db, 'recipes', id), { ...data, updatedAt: serverTimestamp() });
 }

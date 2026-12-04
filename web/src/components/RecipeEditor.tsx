@@ -51,6 +51,7 @@ export function RecipeEditor({
   duplicates = [],
   onSave,
   footerExtra,
+  extraSection,
   visibility: initialVisibility,
   header,
 }: {
@@ -63,6 +64,8 @@ export function RecipeEditor({
   duplicates?: NonNullable<Draft['possibleDuplicates']>;
   onSave: (data: EditableRecipe, message?: string, visibility?: Visibility) => Promise<void>;
   footerExtra?: React.ReactNode;
+  /** Optional extra fieldset (e.g. voice recordings) shown below Source. */
+  extraSection?: React.ReactNode;
   /** Shows the "Who can see it?" choice: for new recipes, and for the author's own private recipe (switch = share). */
   visibility?: Visibility;
   /** Extra content above the form (e.g. the multi-recipe switcher). */
@@ -336,6 +339,8 @@ export function RecipeEditor({
               <input dir="auto" value={data.source.author ?? ''} onChange={(e) => setData((d) => ({ ...d, source: { ...d.source, author: e.target.value || undefined } }))} />
             </label>
           </fieldset>
+
+          {extraSection}
 
           {mode === 'suggest' && (
             <label className="field">

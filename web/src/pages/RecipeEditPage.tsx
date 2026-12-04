@@ -1,12 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
-import { createSuggestion, publishRecipe, updateRecipe, type EditableRecipe } from '../data/api';
+import { createSuggestion, publishRecipe, updateRecipe, uploadRecipeAudio, type EditableRecipe } from '../data/api';
+import { deleteStorageFile } from '../firebase';
 import type { RecipeDoc } from '../data/types';
 import { iso } from '../lib/recipeText';
 import { PageHeader } from '../components/Layout';
 import { RecipeEditor } from '../components/RecipeEditor';
+import { RecipeAudioEditor, type PendingAudioClip } from '../components/RecipeAudioEditor';
 import { NotFound, Spinner } from '../components/States';
 import { useToast } from '../components/Toast';
 
@@ -36,12 +39,26 @@ export default function RecipeEditPage() {
   const toast = useToast();
   const recipe = recipeById.get(id);
 
+  const [removedAudio, setRemovedAudio] = useState<string[]>([]);
+  const [pendingAudio, setPendingAudio] = useState<PendingAudioClip[]>([]);
+  const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const pendingRef = useRef<PendingAudioClip[]>([]);
+  useEffect(() => {
+    pendingRef.current = pendingAudio;
+  }, [pendingAudio]);
+  useEffect(() => {
+    return () => {
+      for (const c of pendingRef.current) URL.revokeObjectURL(c.url);
+    };
+  }, []);
+
   if (!recipesLoaded) return <Spinner />;
   if (!recipe || recipe.deletedAt) return <NotFound text={t('recipe.notFound')} />;
 
   const isOwnPrivate = recipe.visibility === 'private' && recipe.addedBy === user.uid;
   const canEdit = recipe.addedBy === user.uid || (isAdmin && recipe.visibility !== 'private');
   const authorName = personByUid.get(recipe.addedBy)?.name ?? recipe.addedByName;
+  const existingAudio = (recipe.originalAudio ?? []).filter((p) => !removedAudio.includes(p));
 
   return (
     <div className="page page-wide">
@@ -52,9 +69,39 @@ export default function RecipeEditPage() {
         authorName={authorName}
         sourcePhotos={recipe.originalImages}
         visibility={isOwnPrivate ? 'private' : undefined}
+        extraSection={
+          canEdit ? (
+            <RecipeAudioEditor
+              existingPaths={existingAudio}
+              pendingClips={pendingAudio}
+              onRemoveExisting={(p) => setRemovedAudio((prev) => (prev.includes(p) ? prev : [...prev, p]))}
+              onAddPending={(clip) => setPendingAudio((prev) => [...prev, clip])}
+              onRemovePending={(clipId) =>
+                setPendingAudio((prev) => {
+                  const target = prev.find((c) => c.id === clipId);
+                  if (target) URL.revokeObjectURL(target.url);
+                  return prev.filter((c) => c.id !== clipId);
+                })
+              }
+              onRecordingStateChange={setIsRecordingAudio}
+            />
+          ) : undefined
+        }
         onSave={async (data, message, visibility) => {
           if (canEdit) {
-            await updateRecipe(id, data);
+            if (isRecordingAudio) throw new Error(t('voice.finishFirst'));
+            const audioChanged = removedAudio.length > 0 || pendingAudio.length > 0;
+            let nextAudio: string[] | undefined;
+            if (audioChanged) {
+              const uploaded: string[] = [];
+              for (const clip of pendingAudio) uploaded.push(await uploadRecipeAudio(id, clip.blob));
+              nextAudio = [...existingAudio, ...uploaded];
+            }
+            await updateRecipe(id, nextAudio !== undefined ? { ...data, originalAudio: nextAudio } : data);
+            if (removedAudio.length) {
+              // Best-effort client cleanup (onRecipeUpdated also removes deleted recipe audio files).
+              await Promise.all(removedAudio.map((p) => deleteStorageFile(p).catch(() => undefined)));
+            }
             if (isOwnPrivate && visibility === 'family') {
               await publishRecipe(id);
               toast(t('privacy.shared'));
