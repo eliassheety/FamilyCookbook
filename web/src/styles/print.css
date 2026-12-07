@@ -1,0 +1,779 @@
+/* ───────────── Print / PDF Export (Single Recipe + Whole Cookbook) ───────────── */
+
+.print-brand {
+  display: none;
+}
+
+.print-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.print-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.collection-actions {
+  margin-block: 4px 14px;
+}
+
+/* ── Collection print preview page (screen) ── */
+.print-page {
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+.print-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 25;
+  background: rgb(252 253 249 / 0.96);
+  backdrop-filter: blur(8px);
+  border-block-end: 1px solid var(--border);
+  padding: max(8px, env(safe-area-inset-top)) var(--page-pad) 10px;
+}
+
+.print-toolbar-row {
+  max-width: 860px;
+  margin-inline: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.print-toolbar-title {
+  flex: 1 1 130px;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+[lang='ar'] .print-toolbar-title,
+[dir='rtl'] .print-toolbar-title {
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.print-go-btn {
+  flex: 0 1 auto;
+}
+
+.print-toolbar-sub {
+  max-width: 860px;
+  margin-inline: auto;
+  margin-block-start: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.print-photo-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  cursor: pointer;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.print-toolbar-hint {
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.print-book {
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 18px var(--page-pad) 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.print-cover,
+.print-recipe {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow);
+  padding: clamp(20px, 5vw, 40px);
+}
+
+.print-cover-brand {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+[lang='ar'] .print-cover-brand,
+[dir='rtl'] .print-cover-brand {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 0.95rem;
+}
+
+.print-cover-rule {
+  width: 56px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--secondary);
+  margin-block: 10px 14px;
+}
+
+.print-cover-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 6.5vw, 2.8rem);
+  font-weight: 600;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+[lang='ar'] .print-cover-title,
+[dir='rtl'] .print-cover-title {
+  font-weight: 700;
+  line-height: 1.42;
+}
+
+.print-cover-meta {
+  margin: 10px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.96rem;
+}
+
+.print-toc {
+  margin-block-start: 24px;
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--border);
+}
+
+.print-toc h2 {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+  color: var(--accent-deep);
+}
+
+.print-toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.print-toc-list li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.print-toc-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap-min);
+  padding-block: 8px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.print-toc-link:hover {
+  color: var(--accent);
+}
+
+.print-toc-num {
+  flex: none;
+  width: 28px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.print-toc-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.print-toc-meta {
+  flex: none;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.print-recipe-eyebrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block-end: 8px;
+  margin-block-end: 14px;
+  border-block-end: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.print-recipe-index {
+  flex: none;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.print-recipe-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 5.6vw, 2.3rem);
+  font-weight: 600;
+  line-height: 1.14;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+[dir='rtl'] .print-recipe-title,
+.print-recipe-head[dir='rtl'] .print-recipe-title {
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.42;
+}
+
+.print-recipe-desc {
+  margin: 8px 0 0;
+  font-size: 1.02rem;
+  color: var(--ink-muted);
+}
+
+.print-recipe-byline {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+.print-recipe-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-block: 12px 0;
+}
+
+.print-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+
+.print-recipe-meta .chip {
+  min-height: 0;
+  padding: 3px 10px;
+  font-size: 0.82rem;
+}
+
+.print-recipe-hero {
+  margin: 16px 0 0;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  aspect-ratio: 16 / 9;
+  max-height: 320px;
+  background: var(--surface-2);
+}
+
+.print-recipe-hero img,
+.print-recipe-hero .img-placeholder {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.print-recipe-cols {
+  display: grid;
+  gap: 20px 32px;
+  margin-block-start: 20px;
+}
+@media (min-width: 720px) {
+  .print-recipe-cols {
+    grid-template-columns: minmax(220px, 0.82fr) 1.18fr;
+    align-items: start;
+  }
+}
+
+.print-ingredients h3,
+.print-steps h3 {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+[lang='ar'] .print-ingredients h3,
+[dir='rtl'] .print-ingredients h3,
+[lang='ar'] .print-steps h3,
+[dir='rtl'] .print-steps h3 {
+  font-weight: 700;
+  line-height: 1.48;
+}
+
+.print-ing-group {
+  margin: 12px 0 6px;
+  font-family: var(--font-body);
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.print-ing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.print-ing {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--border);
+}
+
+.print-ing-qty {
+  flex: none;
+  min-width: 68px;
+  font-weight: 600;
+  color: var(--secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.print-ing-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.print-ing-name small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.print-nutrition {
+  margin-block-start: 18px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.print-nutrition h4 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+.print-nutrition h4 small {
+  font-family: var(--font-body);
+  font-weight: 400;
+  color: var(--ink-muted);
+}
+
+.print-nutrition-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+  gap: 4px 12px;
+  font-size: 0.86rem;
+}
+
+.print-nutrition-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding-block: 2px;
+  border-block-end: 1px dotted var(--border);
+}
+.print-nutrition-row dt {
+  color: var(--ink-muted);
+}
+.print-nutrition-row dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.print-recipe .recipe-notes h4 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* ───────────── @media print — Heirloom Cedar & Copper PDF Sheet ───────────── */
+
+@page {
+  size: auto;
+  margin: 14mm 14mm 16mm 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    color: #1b261e !important;
+    font-size: 10.5pt !important;
+    line-height: 1.48 !important;
+    overflow: visible !important;
+    min-height: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  [lang='ar'],
+  [dir='rtl'] {
+    line-height: 1.68 !important;
+  }
+
+  /* Hide interactive app chrome, navigation, menus, overlays, and non-printable sections */
+  .no-print,
+  .bottom-nav,
+  .offline-bar,
+  .toast,
+  .hero-actions,
+  .menu,
+  .callout-private,
+  .translate-now,
+  .recipe-suggestions,
+  .wake-btn,
+  .lang-switch,
+  .stepper button,
+  .nutrition-empty,
+  .recipe-audio,
+  .private-note,
+  .comments,
+  .hero-empty,
+  .hero-img:has(.img-placeholder),
+  .print-recipe-hero:has(.img-placeholder),
+  .lightbox,
+  dialog,
+  .summary-chevron {
+    display: none !important;
+  }
+
+  .shell,
+  .main,
+  .page,
+  .recipe,
+  .recipe-body,
+  .print-page,
+  .print-book {
+    max-width: none !important;
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* Single recipe print brand header */
+  .print-brand {
+    display: flex;
+    align-items: center;
+    gap: 10pt;
+    padding-block-end: 6pt;
+    margin-block-end: 10pt;
+    border-block-end: 1.5pt solid #2f5d43;
+    font-family: var(--font-display);
+    font-size: 9pt;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #2f5d43;
+  }
+  [lang='ar'] .print-brand,
+  [dir='rtl'] .print-brand {
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 10pt;
+  }
+
+  /* Single recipe hero photo */
+  .recipe-hero {
+    margin-block-end: 12pt;
+    break-inside: avoid;
+  }
+  .hero-img {
+    aspect-ratio: auto !important;
+    max-height: 70mm !important;
+    border: 0 !important;
+    border-radius: 6pt !important;
+    background: transparent !important;
+  }
+  .hero-img img {
+    max-height: 70mm;
+    width: 100%;
+    object-fit: cover;
+    border-radius: 6pt;
+  }
+
+  .recipe-title {
+    font-size: 22pt !important;
+    line-height: 1.15 !important;
+  }
+  [dir='rtl'] .recipe-title,
+  .recipe-head[dir='rtl'] .recipe-title {
+    line-height: 1.4 !important;
+  }
+  .recipe-desc {
+    font-size: 10.5pt !important;
+    margin-block: 5pt 0 !important;
+  }
+  .byline {
+    font-size: 9pt !important;
+    margin-block: 6pt !important;
+  }
+
+  .recipe-body > .chips {
+    margin-block: 6pt !important;
+    gap: 4pt !important;
+  }
+  .recipe-body > .chips .chip,
+  .print-recipe-meta .chip {
+    min-height: 0 !important;
+    padding: 1.5pt 7pt !important;
+    font-size: 8.5pt !important;
+    border: 0.75pt solid #d6ddd0 !important;
+    background: #f4f5ef !important;
+    box-shadow: none !important;
+  }
+
+  .recipe-facts {
+    margin-block: 6pt 10pt !important;
+    gap: 4pt 14pt !important;
+    font-size: 9.5pt !important;
+  }
+
+  /* Two-column editorial spread for both single recipe & collection chapters */
+  .recipe-cols,
+  .print-recipe-cols {
+    display: grid !important;
+    grid-template-columns: 35% 1fr !important;
+    gap: 18pt !important;
+    align-items: start !important;
+    margin-block-start: 10pt !important;
+  }
+
+  .ingredients {
+    position: static !important;
+  }
+
+  .section-head {
+    margin-block: 0 8pt !important;
+    gap: 6pt !important;
+  }
+  .section-head h2,
+  .steps h2,
+  .print-ingredients h3,
+  .print-steps h3 {
+    margin: 0 0 8pt !important;
+    font-size: 13pt !important;
+    color: #1f422e !important;
+    break-after: avoid;
+  }
+
+  /* Servings readout without +/- buttons */
+  .stepper {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .stepper output {
+    min-width: 0 !important;
+    font-size: 9.5pt !important;
+    font-weight: 600 !important;
+    color: #526055 !important;
+  }
+
+  /* Ingredients list — clean ruled table, un-crossed-out even if ticked off while cooking */
+  .ing-group-block {
+    break-inside: avoid;
+  }
+  .ing-group,
+  .print-ing-group {
+    margin: 8pt 0 4pt !important;
+    font-size: 9.5pt !important;
+    color: #2f5d43 !important;
+    break-after: avoid;
+  }
+  .ing-list {
+    border: 0 !important;
+    border-block-start: 0.75pt solid #d6ddd0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  .ing + .ing {
+    border-block-start: 0.5pt solid #d6ddd0 !important;
+  }
+  .ing button {
+    min-height: 0 !important;
+    padding: 4pt 0 !important;
+    gap: 8pt !important;
+    font-size: 9.8pt !important;
+    background: transparent !important;
+    color: #1b261e !important;
+  }
+  .ing-qty,
+  .print-ing-qty {
+    min-width: 50pt !important;
+    color: #a64e20 !important;
+    font-weight: 600 !important;
+  }
+  .ing.is-checked button,
+  .ing.is-checked .ing-name,
+  .ing.is-checked .ing-qty {
+    background: transparent !important;
+    text-decoration: none !important;
+    color: inherit !important;
+  }
+  .ing.is-checked .ing-qty {
+    color: #a64e20 !important;
+  }
+
+  .print-ing {
+    padding-block: 3.5pt !important;
+    border-block-end: 0.5pt solid #d6ddd0 !important;
+    font-size: 9.8pt !important;
+  }
+
+  /* Preparation steps */
+  .step-list {
+    gap: 9pt !important;
+  }
+  .step-list li {
+    gap: 8pt !important;
+    break-inside: avoid;
+  }
+  .step-list .step-num {
+    width: 20pt !important;
+    height: 20pt !important;
+    min-width: 20pt !important;
+    font-size: 9.5pt !important;
+    background: #dfece4 !important;
+    color: #1f422e !important;
+  }
+  .step-list p {
+    font-size: 10.2pt !important;
+    line-height: 1.5 !important;
+    max-width: none !important;
+  }
+  [dir='rtl'] .step-list p,
+  .step-list[dir='rtl'] p {
+    line-height: 1.72 !important;
+  }
+
+  /* Notes & Nutrition */
+  .recipe-notes {
+    margin-block-start: 12pt !important;
+    padding: 9pt 11pt !important;
+    border-radius: 4pt !important;
+    border-inline-start: 3pt solid #a64e20 !important;
+    background: #fbf3dc !important;
+    break-inside: avoid;
+  }
+
+  .nutrition-view,
+  .print-nutrition {
+    margin-block-start: 12pt !important;
+    padding: 7pt 9pt !important;
+    border-radius: 4pt !important;
+    border: 0.75pt solid #d6ddd0 !important;
+    background: #f4f5ef !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+  .nutrition-table {
+    font-size: 8.5pt !important;
+  }
+
+  /* Whole-cookbook cover + TOC + chapter page breaks */
+  .print-cover,
+  .print-recipe {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
+
+  .print-cover {
+    padding-block-start: 12mm !important;
+  }
+  .print-cover-title {
+    font-size: 28pt !important;
+  }
+  .print-toc-link {
+    min-height: 0 !important;
+    padding-block: 4pt !important;
+  }
+
+  .print-recipe {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .print-recipe-eyebrow {
+    font-size: 8.5pt !important;
+    padding-block-end: 4pt !important;
+    margin-block-end: 10pt !important;
+    border-block-end: 1pt solid #2f5d43 !important;
+  }
+
+  .print-recipe-title {
+    font-size: 20pt !important;
+  }
+
+  .print-recipe-hero {
+    margin-block-start: 10pt !important;
+    max-height: 62mm !important;
+    aspect-ratio: auto !important;
+    border: 0 !important;
+    border-radius: 6pt !important;
+    break-inside: avoid;
+  }
+  .print-recipe-hero img {
+    max-height: 62mm !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+  }
+}

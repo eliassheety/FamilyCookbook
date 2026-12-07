@@ -56,13 +56,20 @@ export default function CollectionView() {
         {privateItems.length === 0 ? (
           <Empty title={t('collections.privateEmpty')} body={t('collections.privateEmptyBody')} />
         ) : (
-          <div className="recipe-list">
-            {privateItems.map((r) => (
-              <div key={r.id} className="collection-item">
-                <RecipeCard recipe={r} layout="list" />
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="btn-row collection-actions">
+              <Link to={`/c/${PRIVATE_COLLECTION_ID}/print`} className="btn btn-soft">
+                <Icon name="printer" /> {t('collections.exportPdf')}
+              </Link>
+            </div>
+            <div className="recipe-list">
+              {privateItems.map((r) => (
+                <div key={r.id} className="collection-item">
+                  <RecipeCard recipe={r} layout="list" />
+                </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
     );
@@ -101,10 +108,19 @@ export default function CollectionView() {
         )}
       </PageHeader>
 
-      {own && (
-        <button className="btn btn-soft" onClick={() => setModal('add')}>
-          <Icon name="plus" /> {t('collections.addRecipes')}
-        </button>
+      {(own || items.length > 0) && (
+        <div className="btn-row collection-actions">
+          {own && (
+            <button className="btn btn-soft" onClick={() => setModal('add')}>
+              <Icon name="plus" /> {t('collections.addRecipes')}
+            </button>
+          )}
+          {items.length > 0 && (
+            <Link to={`/c/${id}/print`} className="btn btn-soft">
+              <Icon name="printer" /> {t('collections.exportPdf')}
+            </Link>
+          )}
+        </div>
       )}
 
       {items.length === 0 ? (

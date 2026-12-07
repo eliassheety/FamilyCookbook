@@ -118,6 +118,7 @@ export default defineLocale({
     openSource: 'Quelle öffnen', step: 'Schritt {{n}}', original: 'Original ({{lang}})', translatedFrom: 'Übersetzung · Original: {{lang}}',
     suggestions: 'Änderungsvorschläge',
     translationsMissing: 'Dieses Rezept ist noch nicht übersetzt ({{langs}}).', translateNow: 'Jetzt übersetzen', translatingNow: 'Übersetzt…', translatedNow: 'Übersetzungen ergänzt',
+    exportPdf: 'Als PDF',
   },
   comments: {
     title: 'Kommentare', empty: 'Noch keine Kommentare. Schon nachgekocht? Erzähl’s der Familie!', placeholder: 'Kommentar schreiben… mit @ jemanden markieren',
@@ -134,6 +135,7 @@ export default defineLocale({
     privateBanner: 'Nur du siehst diese Rezepte – auch keine Admins. Jedes private Rezept landet automatisch hier.',
     addPrivate: 'Privates Rezept hinzufügen', privateEmpty: 'Noch keine privaten Rezepte',
     privateEmptyBody: 'Speichere ein Rezept als „Nur für mich“, um es erst auszuprobieren, bevor du es mit der Familie teilst.',
+    exportPdf: 'Als PDF exportieren',
   },
   settings: {
     title: 'Einstellungen', language: 'Sprache',
@@ -265,6 +267,18 @@ export default defineLocale({
     keepAudioHint: 'So kann die Familie das Rezept in der Originalstimme hören. Abwählen, um die Aufnahme beim Speichern zu löschen.',
     recipeAudioHint: 'Optional – nimm auf, wie jemand das Rezept erzählt (z. B. Oma oder Opa), oder häng eine Sprachnachricht an.',
     addRecording: 'Stimme aufnehmen',
+  },
+  print: {
+    title: 'PDF- & Druckvorschau',
+    savePdf: 'Drucken / Als PDF speichern',
+    includePhotos: 'Mit Fotos',
+    loadingPhotos: 'Fotos werden geladen…',
+    contents: 'Inhalt',
+    tip: 'Wähle im Druckdialog „Als PDF speichern“.',
+    exportedOn: 'Erstellt am {{date}}',
+    empty: 'In diesem Kochbuch sind noch keine Rezepte.',
+    servingsCount_one: '{{count}} Portion',
+    servingsCount_other: '{{count}} Portionen',
   },
   units: { g: 'g', kg: 'kg', ml: 'ml', l: 'l', tsp: 'TL', tbsp: 'EL', pc: 'Stk.', pinch: 'Prise', cup: 'Tasse' },
 });

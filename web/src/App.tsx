@@ -35,6 +35,7 @@ const RecipeView = lazy(loadRecipeView);
 const RecipeEditPage = lazy(() => import('./pages/RecipeEditPage'));
 const Collections = lazy(() => import('./pages/Collections'));
 const CollectionView = lazy(() => import('./pages/CollectionView'));
+const CollectionPrint = lazy(() => import('./pages/CollectionPrint'));
 const Drafts = lazy(() => import('./pages/Drafts'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Admin = lazy(() => import('./pages/Admin'));
@@ -47,6 +48,7 @@ function Gate() {
   return (
     <CookbookProvider>
       <Routes>
+        <Route path="c/:id/print" element={<CollectionPrint />} />
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="import" element={<ImportPage />} />

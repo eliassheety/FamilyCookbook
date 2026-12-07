@@ -61,6 +61,7 @@ A shared family cookbook where adding a recipe is effortless: **"Share with…" 
 ## Favorites & personal cookbooks
 - ❤️ favorites per user.
 - Personal cookbooks = named collections **linking** to family recipes (not copies); private per-user notes; optional sharing with chosen members.
+- **Export to PDF / Print:** Save a single recipe (respecting chosen language and scaled servings) or an entire cookbook/collection (cover, table of contents, and chapters with optional photos) via browser Print / Save as PDF in German, English, and Arabic (RTL).
 
 ## Browsing
 - Search title/ingredients in all languages, combinable label filters, filter by author/source; servings scaling.
@@ -72,4 +73,4 @@ A shared family cookbook where adding a recipe is effortless: **"Share with…" 
 - Costs near €0 Firebase + a few cents per AI import.
 
 ## Later (not v1)
-Shopping list, cooking mode, PDF export of collections, import by forwarding email/WhatsApp.
+Shopping list, cooking mode, import by forwarding email/WhatsApp.

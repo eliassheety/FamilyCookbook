@@ -215,6 +215,7 @@ export const SCENARIOS: Scenario[] = [
 
   { name: 'collections', role: 'admin', path: () => '/c', ready: 'main a[href^="/c/"]' },
   { name: 'collection-view', role: 'admin', path: (uid) => `/c/xmas-${uid}`, ready: 'main a[href^="/r/"]' },
+  { name: 'collection-print', role: 'admin', path: (uid) => `/c/xmas-${uid}/print`, ready: '.print-recipe .step-list', noShell: true },
   { name: 'collection-private', role: 'member', path: () => '/c/private', ready: 'main a[href^="/r/"]' },
   { name: 'settings', role: 'member', path: () => '/settings', ready: 'main .page' },
   {
