@@ -7,6 +7,8 @@ export interface SharedPayload {
   url?: string;
   /** Materialised copies (Blob with type) — File handles from the share POST don't survive reliably in IndexedDB. */
   files: Blob[];
+  /** Shared PDF documents, materialised as Blobs with type application/pdf. */
+  pdfFiles?: Blob[];
   /** Shared audio files (e.g. WhatsApp voice notes), materialised as Blobs with audio MIME types. */
   audioFiles?: Blob[];
   at: number;
@@ -30,6 +32,13 @@ const AUDIO_EXT_MIME: Record<string, string> = {
   '3gpp': 'audio/3gpp',
 };
 const AUDIO_FILENAME_RE = /\.(opus|ogg|oga|m4a|mp3|aac|wav|webm|flac|3gp|3gpp)$/i;
+const PDF_FILENAME_RE = /\.pdf$/i;
+
+/** True when a file's declared MIME type or filename identifies it as a PDF. */
+export function isPdfFile(type: string, name = ''): boolean {
+  const base = (type || '').split(';')[0].trim().toLowerCase();
+  return base === 'application/pdf' || PDF_FILENAME_RE.test(name.trim());
+}
 
 /** Infers a normalised audio MIME type from a shared File's type/name (handles WhatsApp .opus and application/ogg). */
 export function inferAudioMime(type: string, name: string): string {
@@ -73,14 +82,15 @@ export function splitUrlAndText(raw: string): { url?: string; text?: string } {
 }
 
 /** url + text for the draft from an Android share: title kept (also without text), the link only once. */
-export function sharedInput(p: Pick<SharedPayload, 'title' | 'text' | 'url' | 'audioFiles'>): { url?: string; text?: string } {
+export function sharedInput(p: Pick<SharedPayload, 'title' | 'text' | 'url' | 'audioFiles' | 'pdfFiles'>): { url?: string; text?: string } {
   const fromText = splitUrlAndText([p.text, p.url].filter(Boolean).join('\n'));
   const url = p.url ? trimUrl(p.url) : fromText.url;
   let text = fromText.text;
   if (url && text) text = text.split(url).join(' ').replace(/\s+\n/g, '\n').trim() || undefined;
   const title = p.title?.trim();
-  // Android often puts the filename ("PTT-20261202-WA0001.opus") in title when sharing a voice note — don't pollute the transcript.
+  // Android often puts the filename ("PTT-20261202-WA0001.opus" or "recipe.pdf") in title when sharing a file.
   const isBareAudioFilename = !!p.audioFiles?.length && !!title && AUDIO_FILENAME_RE.test(title) && !/\s/.test(title);
-  if (title && !isBareAudioFilename && title !== url && !(text ?? '').includes(title)) text = text ? `${title}\n${text}` : title;
+  const isBarePdfFilename = !!p.pdfFiles?.length && !!title && PDF_FILENAME_RE.test(title) && !/\s/.test(title);
+  if (title && !isBareAudioFilename && !isBarePdfFilename && title !== url && !(text ?? '').includes(title)) text = text ? `${title}\n${text}` : title;
   return { url, text };
 }

@@ -47,19 +47,27 @@ describe('storage', () => {
   it('backups are not readable by anyone', async () => {
     await assertFails(getBytes(ref(alice(), 'backups/2026-01-01.json')));
   });
-  it('uploads only by owner, images or audio only', async () => {
+  it('uploads only by owner, images, audio or PDFs only', async () => {
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]); // %PDF-1.4
+    const pdfMeta = { contentType: 'application/pdf' };
     await assertSucceeds(uploadBytes(ref(alice(), 'uploads/alice/d1/0.jpg'), JPEG, img));
     await assertSucceeds(uploadBytes(ref(alice(), 'uploads/alice/d1/0.webm'), JPEG, { contentType: 'audio/webm' }));
     await assertSucceeds(uploadBytes(ref(alice(), 'uploads/alice/d1/1.ogg'), JPEG, { contentType: 'audio/ogg' }));
     await assertSucceeds(uploadBytes(ref(alice(), 'uploads/alice/d1/2.m4a'), JPEG, { contentType: 'audio/mp4' }));
+    await assertSucceeds(uploadBytes(ref(alice(), 'uploads/alice/d1/pdf-0.pdf'), pdfBytes, pdfMeta));
     await assertFails(uploadBytes(ref(bob(), 'uploads/alice/d1/1.jpg'), JPEG, img));
     await assertFails(uploadBytes(ref(bob(), 'uploads/alice/d1/1.webm'), JPEG, { contentType: 'audio/webm' }));
+    await assertFails(uploadBytes(ref(bob(), 'uploads/alice/d1/pdf-1.pdf'), pdfBytes, pdfMeta));
     await assertFails(uploadBytes(ref(alice(), 'uploads/alice/d1/2.txt'), JPEG, { contentType: 'text/plain' }));
     await assertFails(uploadBytes(ref(eve(), 'uploads/eve/d1/0.jpg'), JPEG, img));
     await assertFails(uploadBytes(ref(eve(), 'uploads/eve/d1/0.webm'), JPEG, { contentType: 'audio/webm' }));
-    // Audio is not allowed on recipe main image or comment photos
+    await assertFails(uploadBytes(ref(eve(), 'uploads/eve/d1/pdf-0.pdf'), pdfBytes, pdfMeta));
+    // Audio and PDFs are not allowed on recipe main image, recipe audio, or comment photos
     await assertFails(uploadBytes(ref(alice(), 'recipes/r1/main.jpg'), JPEG, { contentType: 'audio/webm' }));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r1/main.jpg'), pdfBytes, pdfMeta));
+    await assertFails(uploadBytes(ref(alice(), 'recipes/r1/audio/a1.pdf'), pdfBytes, pdfMeta));
     await assertFails(uploadBytes(ref(alice(), 'comments/r1/c1/0.webm'), JPEG, { contentType: 'audio/webm' }));
+    await assertFails(uploadBytes(ref(alice(), 'comments/r1/c1/0.pdf'), pdfBytes, pdfMeta));
   });
   it('main image only by recipe author', async () => {
     await assertSucceeds(uploadBytes(ref(alice(), 'recipes/r1/main.jpg'), JPEG, img));

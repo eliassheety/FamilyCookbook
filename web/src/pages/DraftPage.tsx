@@ -34,7 +34,7 @@ export function draftRecipeId(draftId: string, index: number): string {
 export function draftToEditable(d: DraftDoc, uiLang: Lang, index = 0): EditableRecipe {
   const r = draftRecipes(d)[index] ?? d.result;
   const isVoice = d.via === 'voice' || !!d.input.audioPaths?.length || !!d.input.spoken;
-  const fallbackType = d.input.url ? 'url' : d.input.imagePaths?.length ? 'photo' : isVoice ? 'manual' : d.input.text ? 'text' : 'manual';
+  const fallbackType = d.input.url ? 'url' : d.input.imagePaths?.length ? 'photo' : d.input.pdfPaths?.length ? 'text' : isVoice ? 'manual' : d.input.text ? 'text' : 'manual';
   const src = d.result?.source;
   const source = { ...(src ?? { type: fallbackType }), url: src?.url ?? d.input.url };
   if (d.input.sourceName && !source.name) source.name = d.input.sourceName;

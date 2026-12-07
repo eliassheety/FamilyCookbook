@@ -6,7 +6,7 @@ import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
 import { set } from 'idb-keyval';
-import { SHARE_KEY, inferAudioMime, type SharedPayload } from './lib/shareInbox';
+import { SHARE_KEY, inferAudioMime, isPdfFile, type SharedPayload } from './lib/shareInbox';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -24,11 +24,18 @@ self.addEventListener('fetch', (event: FetchEvent) => {
       try {
         const form = await event.request.formData();
         // Materialise the bytes now: File handles of the share POST can't be read later from IndexedDB on some phones.
+        const rawImages = form.getAll('images').filter((f): f is File => f instanceof File && f.size > 0);
+        const rawPdfs = [
+          ...form.getAll('pdfs').filter((f): f is File => f instanceof File && f.size > 0),
+          ...rawImages.filter((f) => isPdfFile(f.type, f.name)),
+        ];
         const files = await Promise.all(
-          form
-            .getAll('images')
-            .filter((f): f is File => f instanceof File && f.size > 0)
+          rawImages
+            .filter((f) => !isPdfFile(f.type, f.name))
             .map(async (f) => new Blob([await f.arrayBuffer()], { type: f.type || (/\.(heic|heif)$/i.test(f.name) ? 'image/heic' : '') })),
+        );
+        const pdfFiles = await Promise.all(
+          rawPdfs.map(async (f) => new Blob([await f.arrayBuffer()], { type: 'application/pdf' })),
         );
         const audioFiles = await Promise.all(
           form
@@ -45,6 +52,7 @@ self.addEventListener('fetch', (event: FetchEvent) => {
           text: str('text'),
           url: str('url'),
           files,
+          ...(pdfFiles.length ? { pdfFiles } : {}),
           ...(audioFiles.length ? { audioFiles } : {}),
           at: Date.now(),
         };

@@ -8,7 +8,7 @@ import { requireMember, reqDocId } from './lib/auth';
 import { fetchHtml } from './lib/fetch';
 import { findDuplicates, isVisibleTo, slugifyLabelId, withDeadline, LABEL_ID_RE, type DupCandidate } from './lib/util';
 import { AI_LIMIT_MESSAGE, consumeAiQuota, requireAiQuota } from './lib/aiQuota';
-import { extractRecipe, MAX_AUDIO_BYTES } from './ai';
+import { extractRecipe, MAX_AUDIO_BYTES, MAX_PDF_BYTES } from './ai';
 import { normalizeImage } from './lib/aiImage';
 import type { DocumentReference } from 'firebase-admin/firestore';
 import type { Draft, ExtractionResult, Label, LabelCategory, Recipe } from '@shared/types';
@@ -36,6 +36,18 @@ export async function loadImageFor(ownerUid: string, path: string): Promise<{ da
   if (Number(meta.size ?? 0) > MAX_IMAGE_BYTES) throw new Error('Image too large');
   const [data] = await file.download();
   return { data, mediaType: (meta.contentType as string) || 'image/jpeg' };
+}
+
+/** Loads a PDF document for the AI — only from the draft owner's own uploads. */
+export async function loadPdfFor(ownerUid: string, path: string): Promise<{ data: Buffer; mediaType: string }> {
+  if (!isAllowedDraftImagePath(ownerUid, path)) {
+    throw new Error(`PDF path not allowed: ${path}`);
+  }
+  const file = bucket().file(path);
+  const [meta] = await file.getMetadata();
+  if (Number(meta.size ?? 0) > MAX_PDF_BYTES) throw new Error('PDF is over 15 MB');
+  const [data] = await file.download();
+  return { data, mediaType: (meta.contentType as string) || 'application/pdf' };
 }
 
 /** Loads an audio recording for transcription — only from the draft owner's own uploads. */
@@ -122,6 +134,7 @@ async function runPipeline(ref: DocumentReference, draft: Draft): Promise<void> 
     labels,
     dialect: 'lebanese',
     loadImage: (path: string) => loadImageFor(draft.ownerUid, path),
+    loadPdf: (path: string) => loadPdfFor(draft.ownerUid, path),
     loadAudio: (path: string) => loadAudioFor(draft.ownerUid, path),
     prepareImage: (data: Buffer, maxB64: number) => normalizeImage(data, { maxB64 }),
     fetchUrl: fetchHtml,
@@ -158,44 +171,51 @@ export const onDraftCreated = onDocumentCreated(
   },
 );
 
-/** Deletes uploaded voice clips belonging to a draft's owner (ignores missing files and rejects unsafe paths). */
+/** Deletes uploaded temporary draft files (voice clips or PDFs) belonging to a draft's owner. */
 export async function deleteDraftAudio(
   ownerUid: string,
-  audioPaths: unknown,
+  paths: unknown,
   removeFile: (path: string) => Promise<void> = async (p) => {
     await bucket().file(p).delete({ ignoreNotFound: true });
   },
 ): Promise<number> {
-  if (!ownerUid || !Array.isArray(audioPaths) || !audioPaths.length) return 0;
+  if (!ownerUid || !Array.isArray(paths) || !paths.length) return 0;
   let removed = 0;
-  for (const p of audioPaths) {
+  for (const p of paths) {
     if (typeof p !== 'string' || !isAllowedDraftImagePath(ownerUid, p)) continue;
     try {
       await removeFile(p);
       removed++;
     } catch (e) {
-      logger.warn('Draft audio cleanup failed', { path: p, error: String(e) });
+      logger.warn('Draft upload cleanup failed', { path: p, error: String(e) });
     }
   }
   return removed;
 }
 
-/** Delete draft voice uploads immediately when discarded, or when saved without keeping the audio on the recipe. */
+/** Delete temporary draft PDFs (and voice uploads unless kept on the recipe) once a draft is saved or discarded. */
 export const onDraftUpdated = onDocumentUpdated({ document: 'drafts/{draftId}', memory: '256MiB', timeoutSeconds: 60 }, async (event) => {
   const before = event.data?.before.data() as Draft | undefined;
   const after = event.data?.after.data() as Draft | undefined;
   if (!after || before?.status === after.status) return;
   if (after.status !== 'saved' && after.status !== 'discarded') return;
-  if (after.status === 'saved' && after.keepAudio) return;
-  const removed = await deleteDraftAudio(after.ownerUid, after.input?.audioPaths);
-  if (removed) logger.info('Deleted voice audio for finished draft', { draftId: event.params.draftId, status: after.status, removed });
+  const toDelete: unknown[] = [
+    ...(Array.isArray(after.input?.pdfPaths) ? after.input.pdfPaths : []),
+    ...(!(after.status === 'saved' && after.keepAudio) && Array.isArray(after.input?.audioPaths) ? after.input.audioPaths : []),
+  ];
+  const removed = await deleteDraftAudio(after.ownerUid, toDelete);
+  if (removed) logger.info('Deleted temporary uploads for finished draft', { draftId: event.params.draftId, status: after.status, removed });
 });
 
 export const onDraftDeleted = onDocumentDeleted({ document: 'drafts/{draftId}', memory: '256MiB', timeoutSeconds: 60 }, async (event) => {
   const before = event.data?.data() as Draft | undefined;
   if (!before) return;
-  const removed = await deleteDraftAudio(before.ownerUid, before.input?.audioPaths);
-  if (removed) logger.info('Deleted voice audio for deleted draft', { draftId: event.params.draftId, removed });
+  const toDelete: unknown[] = [
+    ...(Array.isArray(before.input?.pdfPaths) ? before.input.pdfPaths : []),
+    ...(Array.isArray(before.input?.audioPaths) ? before.input.audioPaths : []),
+  ];
+  const removed = await deleteDraftAudio(before.ownerUid, toDelete);
+  if (removed) logger.info('Deleted temporary uploads for deleted draft', { draftId: event.params.draftId, removed });
 });
 
 export const reprocessDraft = onCall(

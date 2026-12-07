@@ -253,6 +253,8 @@ export interface ImportInput {
   imagePaths?: string[];
   /** Storage paths of uploaded voice recordings / audio notes (uploads/{uid}/{draftId}/…), in recording order. */
   audioPaths?: string[];
+  /** Storage paths of uploaded PDF documents (uploads/{uid}/{draftId}/…), in reading order. */
+  pdfPaths?: string[];
   /** True when `text` came from spoken dictation (tells the AI to distill tangents, pauses and self-corrections). */
   spoken?: boolean;
   /** Optional hint for the main spoken language (helps dialect transcription; mixed languages still allowed). */
@@ -296,7 +298,7 @@ export interface ExtractionResult extends ExtractedRecipe {
 export interface Draft {
   ownerUid: string;
   status: 'processing' | 'ready' | 'failed' | 'saved' | 'discarded';
-  via: 'share-target' | 'shortcut' | 'paste' | 'photo' | 'voice' | 'manual';
+  via: 'share-target' | 'shortcut' | 'paste' | 'photo' | 'pdf' | 'voice' | 'manual';
   input: ImportInput;
   /** Chosen at import ("Erst mal nur für mich"): the edit screen starts with this visibility. */
   visibility?: Visibility;

@@ -45,6 +45,7 @@ const PATHS = {
   pause: 'M8 5h3v14H8zM13 5h3v14h-3z',
   stop: 'M6 6h12v12H6z',
   play: 'M7 5l12 7-12 7z',
+  file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

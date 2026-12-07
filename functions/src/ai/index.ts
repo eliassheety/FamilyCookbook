@@ -1,5 +1,5 @@
 // Public interface of the AI module (see docs/ARCHITECTURE.md "AI module interface").
-export { extractRecipe, imageMediaType, MAX_IMAGES } from './extract';
+export { extractRecipe, imageMediaType, isPdfBuffer, MAX_IMAGES, MAX_PDFS, MAX_PDF_BYTES } from './extract';
 export { translateRecipeText, translateComment, shouldSkipCommentTranslation, translationTargets } from './translate';
 export { assignLabels } from './labels';
 export { createAnthropicClient, DEFAULT_MODEL, DEFAULT_MODEL_FAST } from './client';
