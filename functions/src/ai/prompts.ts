@@ -11,7 +11,7 @@ LANGUAGES
 - Lebanese dish names keep their usual spelling in de/en (Tabbouleh, Fattoush, Mjadra, Kibbeh, Warak Enab, Mloukhieh, Fatteh, Man'oushe, Knefe, Ma'amoul, Sfeeha, Shish Taouk, Batata Harra, Labneh, Freekeh, Burghul).`;
 
 export const EXTRACT_SYSTEM = `You are the recipe-import engine of "Familienkochbuch", a private family cookbook app.
-You receive one input (web page data, JSON-LD, a social-media caption, pasted text and/or photos of recipe pages) and return the recipe(s) in it by calling the tool save_recipe exactly once. Never answer in prose.
+You receive one input (web page data, JSON-LD, a social-media caption, pasted text, photos and/or PDF documents of recipe pages) and return the recipe(s) in it by calling the tool save_recipe exactly once. Never answer in prose.
 
 SEVERAL RECIPES
 - Usually the input holds exactly one recipe → recipes has one entry.
@@ -113,6 +113,7 @@ export interface ExtractPromptParts {
   /** Optional hint of the speaker's main language. */
   spokenLang?: string;
   imageCount?: number;
+  pdfCount?: number;
   dialect?: string;
 }
 
@@ -148,6 +149,7 @@ export function buildExtractUserText(p: ExtractPromptParts): string {
       parts.push(`<shared_text>\n${esc(p.sharedText)}\n</shared_text>`);
     }
   }
+  if (p.pdfCount) parts.push(`<pdfs>${p.pdfCount} PDF document(s) attached above. Read every page in reading order (a recipe can span several pages; one PDF can also hold several separate recipes).</pdfs>`);
   if (p.imageCount) parts.push(`<photos>${p.imageCount} photo(s) attached above, in page order. Read them together in this order (a recipe can continue over several photos; one photo can also hold several recipes).</photos>`);
   parts.push('</input>');
   parts.push(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inferAudioMime, sharedInput, splitUrlAndText } from './shareInbox';
-import { isHeic, passThroughUpload } from './image';
+import { inferAudioMime, isPdfFile, sharedInput, splitUrlAndText } from './shareInbox';
+import { isHeic, passThroughUpload, PdfTooLargeError, uploadErrorMessage } from './image';
 import { normalizeUploadAudioType } from './voice';
 
 describe('Android share → draft input', () => {
@@ -22,6 +22,14 @@ describe('Android share → draft input', () => {
     expect(sharedInput({ title: 'PTT-20261202-WA0001.opus', audioFiles: [clip] })).toEqual({ url: undefined, text: undefined });
     expect(sharedInput({ title: 'Omas Kibbeh Rezept', audioFiles: [clip] })).toEqual({ url: undefined, text: 'Omas Kibbeh Rezept' });
   });
+  it('drops bare PDF filenames from title when PDFs are shared, but keeps real titles', () => {
+    const pdf = new Blob([new Uint8Array(4)], { type: 'application/pdf' });
+    expect(isPdfFile('application/pdf', 'recipe.bin')).toBe(true);
+    expect(isPdfFile('application/octet-stream', 'Omas_Torte.PDF')).toBe(true);
+    expect(isPdfFile('image/jpeg', 'photo.jpg')).toBe(false);
+    expect(sharedInput({ title: 'Omas_Torte.pdf', pdfFiles: [pdf] })).toEqual({ url: undefined, text: undefined });
+    expect(sharedInput({ title: 'Omas Torte Rezept', pdfFiles: [pdf] })).toEqual({ url: undefined, text: 'Omas Torte Rezept' });
+  });
   it('infers audio MIME types from WhatsApp .opus / application/ogg shares', () => {
     expect(inferAudioMime('audio/ogg; codecs=opus', 'PTT-20261202-WA0001.opus')).toBe('audio/ogg');
     expect(inferAudioMime('application/ogg', 'PTT-20261202-WA0001.opus')).toBe('audio/ogg');
@@ -31,7 +39,7 @@ describe('Android share → draft input', () => {
   });
 });
 
-describe('photo formats', () => {
+describe('photo & PDF formats', () => {
   it('HEIC passes through with the right name and type; others must be re-encoded', () => {
     const heic = new File([new Uint8Array(4)], 'IMG_1.HEIC', { type: '' });
     expect(isHeic(heic)).toBe(true);
@@ -39,5 +47,9 @@ describe('photo formats', () => {
     expect(passThroughUpload(new Blob([new Uint8Array(4)], { type: 'image/heif' }))).toMatchObject({ ext: 'heif', contentType: 'image/heif' });
     expect(passThroughUpload(new File([new Uint8Array(4)], 'a.avif', { type: 'image/avif' }))).toBeNull();
     expect(passThroughUpload(new Blob([new Uint8Array(4)], { type: 'application/octet-stream' }))).toBeNull();
+  });
+  it('maps PdfTooLargeError to localized import.pdfTooLarge message', () => {
+    const fakeT = ((k: string, opts?: Record<string, unknown>) => `${k}:${opts?.name ?? ''}`) as never;
+    expect(uploadErrorMessage(new PdfTooLargeError('huge.pdf'), fakeT)).toBe('import.pdfTooLarge:huge.pdf');
   });
 });

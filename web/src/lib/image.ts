@@ -8,6 +8,14 @@ export class ImageDecodeError extends Error {
   }
 }
 
+/** A selected or shared PDF exceeds the 15 MB upload limit. */
+export class PdfTooLargeError extends Error {
+  constructor(public fileName: string) {
+    super(`PDF too large: ${fileName || 'PDF'}`);
+    this.name = 'PdfTooLargeError';
+  }
+}
+
 /** HEIC/HEIF (iPhone photos): browsers other than Safari can't decode them; the server converts them (sharp/libheif). */
 export function isHeic(file: Blob): boolean {
   const name = (file as File).name ?? '';
@@ -63,9 +71,10 @@ export function cardImagePath(r: { mainImage?: string | null; thumbImage?: strin
   return r.thumbImage && r.thumbFor === r.mainImage ? r.thumbImage : r.mainImage;
 }
 
-/** Localised message for a failed photo upload (unreadable photo vs. anything else). */
+/** Localised message for a failed photo/PDF upload. */
 export function uploadErrorMessage(e: unknown, t: TFunction): string {
   if (e instanceof ImageDecodeError) return t('import.decodeFailed', { name: e.fileName });
+  if (e instanceof PdfTooLargeError) return t('import.pdfTooLarge', { name: e.fileName });
   const msg = e instanceof Error ? e.message.replace(/^Firebase: /, '') : String(e);
   return t('common.error', { message: msg });
 }

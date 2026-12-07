@@ -240,6 +240,24 @@ describe('drafts', () => {
     await assertSucceeds(updateDoc(doc(as('bob'), 'drafts/dv1'), { status: 'saved', keepAudio: true, updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(as('bob'), 'drafts/dv2'), { status: 'saved', keepAudio: 'yes', updatedAt: serverTimestamp() }));
   });
+  it('pdf drafts: own pdfPaths (max 3) and via pdf validated', async () => {
+    const base = { ownerUid: 'bob', status: 'processing', via: 'pdf', createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
+    await assertSucceeds(
+      setDoc(doc(as('bob'), 'drafts/dp1'), {
+        ...base,
+        input: { pdfPaths: ['uploads/bob/dp1/pdf-0.pdf', 'uploads/bob/dp1/pdf-1.pdf', 'uploads/bob/dp1/pdf-2.pdf'], note: 'page 2 only' },
+      }),
+    );
+    // Reject foreign user's PDF path, path traversal, and >3 PDFs
+    await assertFails(setDoc(doc(as('bob'), 'drafts/dp2'), { ...base, input: { pdfPaths: ['uploads/alice/d1/pdf-0.pdf'] } }));
+    await assertFails(setDoc(doc(as('bob'), 'drafts/dp3'), { ...base, input: { pdfPaths: ['uploads/bob/../alice/pdf-0.pdf'] } }));
+    await assertFails(
+      setDoc(doc(as('bob'), 'drafts/dp4'), {
+        ...base,
+        input: { pdfPaths: ['0', '1', '2', '3'].map((n) => `uploads/bob/dp4/pdf-${n}.pdf`) },
+      }),
+    );
+  });
   it('recipes.originalAudio: only own uploads or same-recipe audio paths (max 5)', async () => {
     await assertSucceeds(
       setDoc(doc(as('alice'), 'recipes/d1'), {

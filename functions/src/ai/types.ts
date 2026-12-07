@@ -67,6 +67,8 @@ export interface ExtractContext extends AiOptions {
   labels: LabelLike[];
   dialect: 'lebanese';
   loadImage: (path: string) => Promise<{ data: Buffer; mediaType: string }>;
+  /** Loads an uploaded PDF document from Storage (draft owner's uploads folder only). */
+  loadPdf?: (path: string) => Promise<{ data: Buffer; mediaType: string }>;
   /** Loads an uploaded audio clip from Storage (draft owner's uploads folder only). */
   loadAudio?: (path: string) => Promise<{ data: Buffer; mediaType: string }>;
   /** Transcribes audio clips into text (defaults to Gemini Flash in production; injectable in tests). */

@@ -38,10 +38,11 @@ docs/              architecture, setup guide, iPhone Shortcut guide
 All reads: members only.
 
 ## Import flow
-1. Client (share target / paste / photo) uploads photos to `uploads/{uid}/{draftId}/…`, then creates `drafts/{draftId}` with `status:'processing'`, `input`.
+1. Client (share target / paste / photo / pdf / voice) uploads photos, PDFs (≤ 3 files, ≤ 15 MB each) or audio clips to `uploads/{uid}/{draftId}/…`, then creates `drafts/{draftId}` with `status:'processing'`, `input`.
    iPhone Shortcut → `POST /api/import` (Bearer import token) → function creates the draft the same way.
-2. Trigger `onDraftCreated` (backend) calls `extractRecipe(input, ctx)` from `functions/src/ai` → writes `result`, `possibleDuplicates`, `status:'ready'` (or `failed` + `error`).
+2. Trigger `onDraftCreated` (backend) calls `extractRecipe(input, ctx)` from `functions/src/ai` (sending PDFs as native Claude `document` blocks) → writes `result`, `possibleDuplicates`, `status:'ready'` (or `failed` + `error`).
    AI-proposed labels are written to `labels/{id}` with `status:'proposed'`.
+   Temporary draft PDFs (and unkept audio clips) are deleted immediately in `onDraftUpdated`/`onDraftDeleted` once the draft is saved or discarded.
 3. Client shows the edit screen (live listener on the draft). On save the client creates `recipes/{id}` (copying `uploads` photos to `recipes/{id}/original/` happens in function `onRecipeCreated`, which also moves images and sets `mainImage` if missing from `result.imageUrl`) and sets draft `status:'saved'`.
    **Several recipes in one import** (double page, card with two recipes): `result.recipes[]` lists all of them (`result`'s own top-level fields = `recipes[0]`; older drafts have no `recipes`).
    The user saves each one separately; recipe ids are `{draftId}` for the first and `{draftId}-{n}` (n = 1…99) for the others, all with `draftId` set and the same `originalImages`.

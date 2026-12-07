@@ -55,6 +55,7 @@ export default defineConfig({
             url: 'url',
             files: [
               { name: 'images', accept: ['image/*'] },
+              { name: 'pdfs', accept: ['application/pdf', '.pdf'] },
               {
                 name: 'audio',
                 accept: ['audio/*', 'application/ogg', '.opus', '.ogg', '.oga', '.m4a', '.mp3', '.aac', '.wav', '.webm', '.3gp', '.flac'],

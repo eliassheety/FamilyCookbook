@@ -9,10 +9,16 @@ import { emptyRecipeText, repairExtraction } from './validate';
 import type { AudioClip, ExtractContext, LabelLike } from './types';
 
 export const MAX_IMAGES = 12;
+export const MAX_PDFS = 3;
+/** Binary size cap per uploaded PDF (15 MB binary ≈ 20 MB base64, safely inside Anthropic's 32 MB request limit). */
+export const MAX_PDF_BYTES = 15 * 1024 * 1024;
+export const MAX_PDF_BASE64_BYTES = 20 * 1024 * 1024;
 /** API limit is 5 MB per image (base64). */
 export const MAX_IMAGE_BASE64_BYTES = 5 * 1024 * 1024;
 /** All photos of one request together (Messages API request limit is 32 MB). */
 export const MAX_TOTAL_IMAGE_BASE64 = 20_000_000;
+/** Combined base64 budget across PDFs + photos (leaves comfortable room under Anthropic's 32 MB request cap). */
+export const MAX_TOTAL_ATTACHMENT_BASE64 = 24_000_000;
 export const MAX_SHARED_TEXT = 40_000;
 /** Room for several recipes × 3–4 language versions. Stays below the SDK's non-streaming limit (~21k tokens). */
 export const EXTRACT_MAX_TOKENS = 20_000;
@@ -41,6 +47,12 @@ export function imageMediaType(data: Buffer, declared?: string): ImageMedia | nu
     if (data.subarray(4, 8).toString('ascii') === 'ftyp') return null; // HEIC/HEIF/AVIF
   }
   return (['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const).find((t) => t === d) ?? null;
+}
+
+/** True when `data` contains a standard PDF header (%PDF-) within the first 1024 bytes. */
+export function isPdfBuffer(data: Buffer): boolean {
+  if (!data || data.length < 5) return false;
+  return data.subarray(0, Math.min(1024, data.length)).includes(Buffer.from('%PDF-', 'ascii'));
 }
 
 function activeLabels(labels: LabelLike[]): LabelLike[] {
@@ -78,6 +90,22 @@ function noContentWarning(platform: Platform | undefined): string {
   return 'No recipe could be found on this page. Try sharing a screenshot or pasting the recipe text instead.';
 }
 
+function friendlyPdfModelError(err: unknown): Error | null {
+  const e = err as { status?: number; message?: string; error?: unknown } | undefined;
+  if (!e || e.status !== 400) return null;
+  const msg = `${e.message ?? ''} ${JSON.stringify(e.error ?? '')}`;
+  if (/password|encrypt/i.test(msg)) {
+    return new Error('This PDF is password-protected and cannot be read. Please remove the password or take screenshots of the recipe pages instead.');
+  }
+  if (/100 pages|maximum.*pages|page limit|too many pages/i.test(msg)) {
+    return new Error('This PDF has too many pages (maximum 100 pages). Please split out the recipe pages or share screenshots instead.');
+  }
+  if (/pdf|document/i.test(msg) && /invalid|corrupt|could not|unable to|malformed/i.test(msg)) {
+    return new Error('The PDF file could not be read. Try re-saving it or sharing screenshots of the recipe pages instead.');
+  }
+  return null;
+}
+
 function notRecipe(source: RecipeSource, warnings: string[], imageUrl?: string | null, transcript?: string): ExtractionResult {
   return {
     originalLanguage: 'other',
@@ -98,7 +126,7 @@ function notRecipe(source: RecipeSource, warnings: string[], imageUrl?: string |
 }
 
 /**
- * Turn an import (URL / text / photos / voice audio) into a structured, translated, labelled recipe.
+ * Turn an import (URL / text / photos / PDFs / voice audio) into a structured, translated, labelled recipe.
  * One extraction model call at most (plus audio transcription when audioPaths are provided).
  * Never throws for "no recipe" cases — only for API/infra errors.
  */
@@ -175,19 +203,57 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   }
   const platform = url ? page?.platform ?? platformOf(url) : undefined;
   const pageUsable = !!page && hasUsableContent(page);
-  if (url && !pageUsable && !sharedText && !(input.imagePaths?.length)) warnings.push(noContentWarning(platform));
+  if (url && !pageUsable && !sharedText && !(input.imagePaths?.length) && !(input.pdfPaths?.length)) warnings.push(noContentWarning(platform));
+
+  // ── PDFs ──
+  const docBlocks: Record<string, unknown>[] = [];
+  const pdfPaths = input.pdfPaths ?? [];
+  let totalPdfB64 = 0;
+  if (pdfPaths.length) {
+    if (!ctx.loadPdf) throw new Error('PDF loading is not available in this context.');
+    if (pdfPaths.length > MAX_PDFS) warnings.push(`Only the first ${MAX_PDFS} PDF files were read.`);
+    const takenPdfs = pdfPaths.slice(0, MAX_PDFS);
+    for (const [i, path] of takenPdfs.entries()) {
+      try {
+        const pdf = await ctx.loadPdf(path);
+        if (!isPdfBuffer(pdf.data)) {
+          warnings.push(`PDF ${i + 1} is not a valid PDF document and was skipped.`);
+          continue;
+        }
+        const b64 = pdf.data.toString('base64');
+        if (b64.length > MAX_PDF_BASE64_BYTES) {
+          warnings.push(`PDF ${i + 1} is too large (over 15 MB) and was skipped.`);
+          continue;
+        }
+        if (totalPdfB64 + b64.length > MAX_TOTAL_ATTACHMENT_BASE64) {
+          warnings.push(`PDF ${i + 1} was skipped because the combined files exceed the upload size limit.`);
+          continue;
+        }
+        totalPdfB64 += b64.length;
+        docBlocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } });
+      } catch (e) {
+        warnings.push(`PDF ${i + 1} could not be read (${(e as Error).message || 'error'}).`);
+      }
+    }
+    if (!docBlocks.length) {
+      throw new Error(`None of the PDF files could be read (${warnings.filter((w) => /^PDF/.test(w)).join(' ') || 'unknown error'}). Please try another PDF or share screenshots of the pages.`);
+    }
+  }
 
   // ── Images ──
   const imageBlocks: Record<string, unknown>[] = [];
   const paths = input.imagePaths ?? [];
   if (paths.length > MAX_IMAGES) warnings.push(`Only the first ${MAX_IMAGES} photos were read.`);
   const taken = paths.slice(0, MAX_IMAGES);
-  const budget = Math.min(MAX_IMAGE_BASE64_BYTES - 500_000, Math.floor(MAX_TOTAL_IMAGE_BASE64 / Math.max(1, taken.length)));
+  const remainingB64 = Math.max(0, MAX_TOTAL_ATTACHMENT_BASE64 - totalPdfB64);
+  const imagePoolB64 = Math.min(MAX_TOTAL_IMAGE_BASE64, remainingB64);
+  const budget = Math.min(MAX_IMAGE_BASE64_BYTES - 500_000, Math.floor(imagePoolB64 / Math.max(1, taken.length)));
+  let usedImageB64 = 0;
   for (const [i, path] of taken.entries()) {
     try {
       let img = await ctx.loadImage(path);
       // Server-side normalisation: HEIC/AVIF/PNG/… → JPEG, EXIF-rotated, shrunk to the budget (never dropped for size).
-      if (ctx.prepareImage) img = await ctx.prepareImage(img.data, budget);
+      if (ctx.prepareImage) img = await ctx.prepareImage(img.data, Math.max(200_000, budget));
       const media = imageMediaType(img.data, img.mediaType);
       if (!media) {
         warnings.push(`Photo ${i + 1} has an unsupported format and was skipped.`);
@@ -198,18 +264,23 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
         warnings.push(`Photo ${i + 1} is too large (over 5 MB) and was skipped.`);
         continue;
       }
+      if (totalPdfB64 + usedImageB64 + b64.length > MAX_TOTAL_ATTACHMENT_BASE64) {
+        warnings.push(`Photo ${i + 1} was skipped because the combined files exceed the upload size limit.`);
+        continue;
+      }
+      usedImageB64 += b64.length;
       imageBlocks.push({ type: 'image', source: { type: 'base64', media_type: media, data: b64 } });
     } catch (e) {
       warnings.push(`Photo ${i + 1} could not be read (${(e as Error).message || 'error'}).`);
     }
   }
-  if (taken.length && !imageBlocks.length) {
+  if (taken.length && !imageBlocks.length && !docBlocks.length) {
     // Every photo failed to load/decode: that's an error to retry, not "no recipe in the photos".
     throw new Error(`None of the photos could be read (${warnings.filter((w) => /^Photo/.test(w)).join(' ') || 'unknown error'}). Please try again or share them as JPEG.`);
   }
 
   const baseSource: RecipeSource = {
-    type: url ? 'url' : imageBlocks.length || paths.length ? 'photo' : isSpoken ? 'manual' : 'text',
+    type: url ? 'url' : imageBlocks.length || paths.length ? 'photo' : docBlocks.length || pdfPaths.length ? 'text' : isSpoken ? 'manual' : 'text',
     ...(url ? { url } : {}),
   };
   const hintName = input.sourceName?.trim() || undefined;
@@ -219,9 +290,9 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
   if (pageAuthor) baseSource.author = pageAuthor;
   const imageUrl = page?.image && /^https?:\/\//.test(page.image) ? page.image : null;
 
-  if (!pageUsable && !sharedText && imageBlocks.length === 0) {
+  if (!pageUsable && !sharedText && imageBlocks.length === 0 && docBlocks.length === 0) {
     if (audioPaths.length) warnings.push('No clear speech could be heard in the recording. Please try again closer to the microphone.');
-    else if (!url && !warnings.length) warnings.push('Nothing to import — share a link, text, photos or a voice recording.');
+    else if (!url && !warnings.length) warnings.push('Nothing to import — share a link, text, photos, a PDF or a voice recording.');
     return notRecipe(baseSource, warnings, imageUrl, audioTranscript);
   }
 
@@ -239,23 +310,33 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
     spoken: isSpoken,
     spokenLang: input.spokenLang,
     imageCount: imageBlocks.length,
+    pdfCount: docBlocks.length,
     dialect: ctx.dialect,
   });
   const client = resolveClient(ctx);
   const model = mainModel(ctx);
-  const res = await callModel(
-    client,
-    {
-      model,
-      max_tokens: EXTRACT_MAX_TOKENS,
-      system: systemBlocks(EXTRACT_SYSTEM, labelListBlock(labels), ctx),
-      tools: [EXTRACT_TOOL],
-      tool_choice: { type: 'tool', name: EXTRACT_TOOL.name },
-      messages: [{ role: 'user', content: [...imageBlocks, { type: 'text', text: userText }] }],
-    },
-    ctx,
-    'extract',
-  );
+  let res;
+  try {
+    res = await callModel(
+      client,
+      {
+        model,
+        max_tokens: EXTRACT_MAX_TOKENS,
+        system: systemBlocks(EXTRACT_SYSTEM, labelListBlock(labels), ctx),
+        tools: [EXTRACT_TOOL],
+        tool_choice: { type: 'tool', name: EXTRACT_TOOL.name },
+        messages: [{ role: 'user', content: [...docBlocks, ...imageBlocks, { type: 'text', text: userText }] }],
+      },
+      ctx,
+      'extract',
+    );
+  } catch (err) {
+    if (docBlocks.length) {
+      const friendly = friendlyPdfModelError(err);
+      if (friendly) throw friendly;
+    }
+    throw err;
+  }
   if (res.stop_reason === 'max_tokens') warnings.push('The recipe was very long — parts of it may be missing. Please check.');
   if (res.stop_reason === 'refusal') warnings.push('The AI could not process this input.');
 
@@ -294,9 +375,10 @@ export async function extractRecipe(input: ImportInput, ctx: ExtractContext): Pr
     isRecipe: m.isRecipe,
     warnings: [...new Set([...warnings, ...m.warnings])],
   };
-  if (!result.isRecipe && url && !sharedText && !imageBlocks.length) result.warnings.push(noContentWarning(platform));
-  if (!result.isRecipe && imageBlocks.length && !url) result.warnings.push('No recipe could be recognised in the photos.');
-  if (!result.isRecipe && isSpoken && !url && !imageBlocks.length) result.warnings.push('No recipe could be recognised in the spoken recording.');
+  if (!result.isRecipe && url && !sharedText && !imageBlocks.length && !docBlocks.length) result.warnings.push(noContentWarning(platform));
+  if (!result.isRecipe && imageBlocks.length && !url && !docBlocks.length) result.warnings.push('No recipe could be recognised in the photos.');
+  if (!result.isRecipe && docBlocks.length && !url && !imageBlocks.length) result.warnings.push('No recipe could be recognised in the PDF.');
+  if (!result.isRecipe && isSpoken && !url && !imageBlocks.length && !docBlocks.length) result.warnings.push('No recipe could be recognised in the spoken recording.');
   result.warnings = [...new Set(result.warnings)].slice(0, 12);
   return result;
 }

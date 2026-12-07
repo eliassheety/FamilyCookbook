@@ -62,6 +62,12 @@ export const SCENARIOS: Scenario[] = [
     ready: '.choice-grid',
     act: async (p) => {
       await clickTab(1)(p);
+      await p.locator('.pdf-picker input[type=file]').setInputFiles({
+        name: 'Omas-Lieblingskuchen-Weihnachten-2026.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('%PDF-1.4\n%sample\n'),
+      });
+      await p.locator('.pdf-item').waitFor();
       const fields = p.locator('form.panel input[dir=auto]');
       await fields.nth(0).fill('Omas Pizzateig mit Sauerteig und Rosmarin');
       await fields.nth(1).fill('nur das Rezept auf der linken Seite');

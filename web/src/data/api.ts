@@ -3,8 +3,8 @@ import {
 } from 'firebase/firestore';
 import type { Draft, ImportInput, Lang, Recipe, Suggestion, Visibility } from '@shared/types';
 import { AI_CALL_TIMEOUT, call, db, uploadStorageBlob } from '../firebase';
-import { ImageDecodeError, compressImage, passThroughUpload } from '../lib/image';
-import { DISPLAY_JPEG_QUALITY, DISPLAY_MAX_EDGE, IMPORT_JPEG_QUALITY, IMPORT_MAX_EDGE } from '../config';
+import { ImageDecodeError, PdfTooLargeError, compressImage, passThroughUpload } from '../lib/image';
+import { DISPLAY_JPEG_QUALITY, DISPLAY_MAX_EDGE, IMPORT_JPEG_QUALITY, IMPORT_MAX_EDGE, MAX_IMPORT_PDF_BYTES } from '../config';
 
 export type EditableRecipe = Pick<
   Recipe,
@@ -16,12 +16,13 @@ async function uploadJpeg(path: string, blob: Blob) {
   return path;
 }
 
-/** Import flow step 1 (docs/ARCHITECTURE.md): upload photos or audio clips, then create the draft. Returns the draft id. */
+/** Import flow step 1 (docs/ARCHITECTURE.md): upload photos, PDFs or audio clips, then create the draft. Returns the draft id. */
 export async function createDraft(opts: {
   uid: string;
   via: Draft['via'];
-  input: Omit<ImportInput, 'imagePaths' | 'audioPaths'>;
+  input: Omit<ImportInput, 'imagePaths' | 'audioPaths' | 'pdfPaths'>;
   files: Blob[];
+  pdfFiles?: Blob[];
   audioFiles?: Blob[];
   /** "Erst mal nur für mich": the edit screen starts with visibility private. */
   visibility?: Visibility;
@@ -29,8 +30,9 @@ export async function createDraft(opts: {
 }): Promise<string> {
   const draftRef = doc(collection(db, 'drafts'));
   const imagePaths: string[] = [];
+  const pdfPaths: string[] = [];
   const audioPaths: string[] = [];
-  const totalUploads = opts.files.length + (opts.audioFiles?.length ?? 0);
+  const totalUploads = opts.files.length + (opts.pdfFiles?.length ?? 0) + (opts.audioFiles?.length ?? 0);
   let done = 0;
 
   for (let i = 0; i < opts.files.length; i++) {
@@ -45,6 +47,18 @@ export async function createDraft(opts: {
       const path = `uploads/${opts.uid}/${draftRef.id}/${i}.${pass.ext}`;
       await uploadStorageBlob(path, pass.blob, { contentType: pass.contentType });
       imagePaths.push(path);
+    }
+  }
+
+  if (opts.pdfFiles?.length) {
+    for (let i = 0; i < opts.pdfFiles.length; i++) {
+      opts.onProgress?.(++done, totalUploads);
+      const blob = opts.pdfFiles[i];
+      const name = (blob as File).name ?? `PDF #${i + 1}`;
+      if (blob.size > MAX_IMPORT_PDF_BYTES) throw new PdfTooLargeError(name);
+      const path = `uploads/${opts.uid}/${draftRef.id}/pdf-${i}.pdf`;
+      await uploadStorageBlob(path, blob, { contentType: 'application/pdf' });
+      pdfPaths.push(path);
     }
   }
 
@@ -65,6 +79,7 @@ export async function createDraft(opts: {
   const input: ImportInput = {
     ...opts.input,
     ...(imagePaths.length ? { imagePaths } : {}),
+    ...(pdfPaths.length ? { pdfPaths } : {}),
     ...(audioPaths.length ? { audioPaths } : {}),
   };
   // Strip undefined properties cleanly for Firestore setDoc.
