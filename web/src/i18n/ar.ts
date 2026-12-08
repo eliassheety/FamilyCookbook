@@ -125,6 +125,7 @@ export default defineLocale({
     openSource: 'افتح المصدر', step: 'الخطوة {{n}}', original: 'الأصل ({{lang}})', translatedFrom: 'ترجمة · الأصل: {{lang}}',
     suggestions: 'اقتراحات التعديل',
     translationsMissing: 'هالوصفة لسّا مش مترجمة ({{langs}}).', translateNow: 'ترجم هلّق', translatingNow: 'عم يترجم…', translatedNow: 'انضافت الترجمات',
+    exportPdf: 'حفظ PDF',
   },
   comments: {
     title: 'التعليقات', empty: 'لسّا ما في تعليقات. طبختها؟ خبّر العيلة!', placeholder: 'اكتب تعليق… استعمل @ لتذكر حدا',
@@ -142,6 +143,7 @@ export default defineLocale({
     privateBanner: 'بس إنت بتشوف هالوصفات – ولا حتى المسؤولين. كل وصفة خاصة بتطلع هون أوتوماتيكياً.',
     addPrivate: 'زيد وصفة خاصة', privateEmpty: 'لسّا ما في وصفات خاصة',
     privateEmptyBody: 'احفظ أي وصفة «بس إلي» لتجرّبها هون قبل ما تشاركها مع العيلة.',
+    exportPdf: 'تصدير كـ PDF',
   },
   settings: {
     title: 'الإعدادات', language: 'اللغة',
@@ -276,6 +278,21 @@ export default defineLocale({
     keepAudioHint: 'هيك العيلة فيها تسمع الوصفة بالصوت الأصلي. شيل الصح إذا بدّك ينحذف التسجيل وقت الحفظ.',
     recipeAudioHint: 'اختياري – سجّل حدا عم يحكي الوصفة (متل تيتا أو جدّو) أو أضف رسالة صوتية.',
     addRecording: 'سجّل صوت',
+  },
+  print: {
+    title: 'معاينة الطباعة و PDF',
+    savePdf: 'طباعة / حفظ كـ PDF',
+    includePhotos: 'مع الصور',
+    loadingPhotos: 'عم نحمّل الصور…',
+    contents: 'الفهرس',
+    tip: 'اختار «حفظ كـ PDF» بقائمة الطباعة ع تلفونك أو المتصفّح.',
+    exportedOn: 'تاريخ التصدير {{date}}',
+    empty: 'لسّا ما في وصفات بهالكتاب.',
+    servingsCount_one: 'حصة وحدة',
+    servingsCount_two: 'حصتين',
+    servingsCount_few: '{{count}} حصص',
+    servingsCount_many: '{{count}} حصة',
+    servingsCount_other: '{{count}} حصة',
   },
   units: { g: 'غ', kg: 'كغ', ml: 'مل', l: 'ل', tsp: 'معلقة صغيرة', tbsp: 'معلقة كبيرة', pc: 'حبة', pinch: 'رشّة', cup: 'كاسة' },
 });

@@ -513,4 +513,63 @@ test.describe('device simulator flows (Android / iOS install & cooking wake lock
       await close();
     }
   });
+
+  test('Export to PDF: single recipe and whole cookbook print flows set clean PDF titles and hide app chrome in print media', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, {
+      userAgent: ANDROID_UA,
+      initScript: () => {
+        const w = window as unknown as { __printedTitles?: string[] };
+        w.__printedTitles = [];
+        window.print = () => {
+          w.__printedTitles!.push(document.title);
+          window.dispatchEvent(new Event('afterprint'));
+        };
+      },
+    });
+    try {
+      // 1) Single recipe PDF export
+      await page.evaluate(() => {
+        history.pushState(null, '', '/r/topfenpalatschinken');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const printBtn = page.locator('.print-btn');
+      await expect(printBtn).toBeVisible();
+      await expect(printBtn).toContainText('Save as PDF');
+      const baseTitle = await page.title();
+      await printBtn.click();
+      const printedSingle = await page.evaluate(() => (window as unknown as { __printedTitles: string[] }).__printedTitles);
+      expect(printedSingle).toHaveLength(1);
+      expect(printedSingle[0]).toContain('Family Cookbook');
+      expect(await page.title()).toBe(baseTitle);
+
+      // Verify @media print hides interactive chrome while showing brand header & recipe content
+      await page.emulateMedia({ media: 'print' });
+      await expect(page.locator('.bottom-nav')).toBeHidden();
+      await expect(page.locator('.hero-actions')).toBeHidden();
+      await expect(page.locator('.private-note')).toBeHidden();
+      await expect(page.locator('.print-brand')).toBeVisible();
+      await expect(page.locator('.recipe-title')).toBeVisible();
+      await page.emulateMedia({ media: 'screen' });
+
+      // 2) Whole cookbook PDF export from Private recipes
+      await page.evaluate(() => {
+        history.pushState(null, '', '/c/private');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const exportBookLink = page.locator('.collection-actions a', { hasText: 'Export as PDF' });
+      await expect(exportBookLink).toBeVisible();
+      await exportBookLink.click();
+      await expect(page).toHaveURL(/\/c\/private\/print$/);
+      await expect(page.locator('.print-cover-title')).toContainText('Private recipes');
+      await expect(page.locator('.print-toc-list li')).toHaveCount(1);
+      await expect(page.locator('.print-recipe')).toHaveCount(1);
+
+      await page.locator('.print-go-btn').click();
+      const printedAll = await page.evaluate(() => (window as unknown as { __printedTitles: string[] }).__printedTitles);
+      expect(printedAll).toHaveLength(2);
+      expect(printedAll[1]).toBe('Private recipes — Family Cookbook');
+    } finally {
+      await close();
+    }
+  });
 });

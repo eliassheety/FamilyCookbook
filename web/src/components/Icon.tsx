@@ -46,6 +46,7 @@ const PATHS = {
   stop: 'M6 6h12v12H6z',
   play: 'M7 5l12 7-12 7z',
   file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
+  printer: 'M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z',
 } as const;
 
 export type IconName = keyof typeof PATHS;

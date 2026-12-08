@@ -11,6 +11,7 @@ import { autoTranslateRecipe, missingTranslations, savePrivateNote, setFavorite,
 import { availableRecipeLangs, dirFor, iso, pickRecipeLang, type RecipeLangChoice } from '../lib/recipeText';
 import { sourceKey } from '../lib/filter';
 import { formatIngredientAmount, servingsFactor } from '../lib/scale';
+import { groupIngredients, printWithTitle } from '../lib/print';
 import { useWakeLock } from '../lib/wakeLock';
 import { intlLocale } from '../i18n';
 import { StorageImage, resolveImageUrl } from '../components/StorageImage';
@@ -261,13 +262,7 @@ export default function RecipeView() {
   const sourceLabel = recipe.source.name || recipe.source.author || sourceKey(recipe) || '';
   const langName = t(`edit.langs.${recipe.originalLanguage}`);
 
-  // Ingredient groups keep their order of first appearance.
-  const groups: { name?: string; items: [Ingredient, number][] }[] = [];
-  text.ingredients.forEach((ing, i) => {
-    const g = groups.find((x) => x.name === ing.group);
-    if (g) g.items.push([ing, i]);
-    else groups.push({ name: ing.group, items: [[ing, i]] });
-  });
+  const groups = groupIngredients(text.ingredients);
 
   async function toggleFav() {
     try {
@@ -359,7 +354,10 @@ export default function RecipeView() {
       </div>
 
       <div className="recipe-body">
-        {recipe.deletedAt && <div className="callout callout-warn">{t('recipe.inTrash')}</div>}
+        <div className="print-brand" aria-hidden="true">
+          <span>{t('app.name')}</span>
+        </div>
+        {recipe.deletedAt && <div className="callout callout-warn no-print">{t('recipe.inTrash')}</div>}
         {isPrivate && (
           <div className="callout callout-private" role="note">
             <Icon name="lock" />
@@ -433,6 +431,13 @@ export default function RecipeView() {
               <Icon name="sun" size={17} /> {wake.active ? t('recipe.keepAwakeOn') : t('recipe.keepAwake')}
             </button>
           )}
+          <button
+            type="button"
+            className="print-btn no-print"
+            onClick={() => printWithTitle(text.title, t('app.name'))}
+          >
+            <Icon name="printer" size={17} /> {t('recipe.exportPdf')}
+          </button>
           {choices.length > 1 ? (
             <div className="lang-switch compact recipe-lang" role="radiogroup" aria-label={t('settings.language')}>
               <Icon name="translate" size={16} />
@@ -478,7 +483,7 @@ export default function RecipeView() {
             </div>
             <div dir={textDir} lang={htmlLang}>
               {groups.map((g, gi) => (
-                <div key={gi}>
+                <div key={gi} className="ing-group-block">
                   {g.name && <h3 className="ing-group">{g.name}</h3>}
                   <ul className="ing-list">
                     {g.items.map(([ing, i]) => (
@@ -503,7 +508,7 @@ export default function RecipeView() {
                 </div>
               ))}
             </div>
-            <p className="muted small">{t('recipe.checkHint')}</p>
+            <p className="muted small no-print">{t('recipe.checkHint')}</p>
             {(() => {
               const shownNutrition = hasNutrition(recipe.nutrition)
                 ? recipe.nutrition
@@ -600,7 +605,7 @@ export default function RecipeView() {
         )}
 
         {recipe.originalImages.length > 0 && (
-          <section aria-labelledby="orig-h">
+          <section className="no-print" aria-labelledby="orig-h">
             <h2 id="orig-h">{t('recipe.originalPhotos')}</h2>
             <div className="gallery" data-carousel>
               {recipe.originalImages.map((p, i) => (
@@ -613,7 +618,7 @@ export default function RecipeView() {
         )}
 
         {cookedPhotos.length > 0 && (
-          <section aria-labelledby="cooked-h">
+          <section className="no-print" aria-labelledby="cooked-h">
             <h2 id="cooked-h">
               {t('recipe.cookedGallery')} <span className="pill">{recipe.cookedCount || cookedPhotos.length}</span>
             </h2>
@@ -670,7 +675,7 @@ export default function RecipeView() {
         )}
 
         {canEdit && showHistory && (
-          <section aria-labelledby="hist-h">
+          <section className="no-print" aria-labelledby="hist-h">
             <h2 id="hist-h">{t('recipe.history')}</h2>
             <Suspense fallback={null}>
               <VersionHistory recipeId={id} />

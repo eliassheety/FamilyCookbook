@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/global.css';
 import './styles/theme.css';
+import './styles/print.css';
 import { i18nReady } from './i18n';
 import { initFirebase } from './firebase';
 import { initInstallPrompt } from './lib/install';

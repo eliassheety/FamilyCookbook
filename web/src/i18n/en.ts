@@ -116,6 +116,7 @@ const en = {
     openSource: 'Open source', step: 'Step {{n}}', original: 'Original ({{lang}})', translatedFrom: 'Translation · original: {{lang}}',
     suggestions: 'Suggested changes',
     translationsMissing: 'This recipe isn’t translated into {{langs}} yet.', translateNow: 'Translate now', translatingNow: 'Translating…', translatedNow: 'Translations added',
+    exportPdf: 'Save as PDF',
   },
   comments: {
     title: 'Comments', empty: 'No comments yet. Cooked it? Tell the family!', placeholder: 'Write a comment… use @ to tag someone',
@@ -132,6 +133,7 @@ const en = {
     privateBanner: 'Only you can see these recipes – not even admins. Every private recipe appears here automatically.',
     addPrivate: 'Add private recipe', privateEmpty: 'No private recipes yet',
     privateEmptyBody: 'Save a recipe as “Just for me” to try it out here before sharing it with the family.',
+    exportPdf: 'Export as PDF',
   },
   settings: {
     title: 'Settings', language: 'Language',
@@ -263,6 +265,18 @@ const en = {
     keepAudioHint: 'So the family can listen to the original voice. Uncheck to delete the recording when saving.',
     recipeAudioHint: 'Optional — record someone telling the recipe (e.g. a grandparent) or attach a voice note.',
     addRecording: 'Record voice',
+  },
+  print: {
+    title: 'PDF & print preview',
+    savePdf: 'Print / Save as PDF',
+    includePhotos: 'Include photos',
+    loadingPhotos: 'Loading photos…',
+    contents: 'Contents',
+    tip: 'Choose “Save as PDF” in your phone’s or browser’s print dialog.',
+    exportedOn: 'Exported {{date}}',
+    empty: 'No recipes in this cookbook yet.',
+    servingsCount_one: '{{count}} serving',
+    servingsCount_other: '{{count}} servings',
   },
   units: { g: 'g', kg: 'kg', ml: 'ml', l: 'l', tsp: 'tsp', tbsp: 'tbsp', pc: 'pc', pinch: 'pinch', cup: 'cup' },
 };
