@@ -28,6 +28,24 @@ export function isThumbSource(recipeId: string, path: unknown): path is string {
   return path.startsWith(`recipes/${recipeId}/`) || path.startsWith(`comments/${recipeId}/`);
 }
 
+/**
+ * When a draft has uploaded photos alongside a PDF, link, pasted text, or voice recording,
+ * the first uploaded photo is almost certainly a dish photo (not a handwritten page) and can
+ * be promoted directly to `mainImage` so the recipe overview card shows it automatically.
+ */
+export function defaultMainImageFromOriginals(
+  originals: readonly string[],
+  input?: { pdfPaths?: unknown[]; url?: string; text?: string; audioPaths?: unknown[] } | null,
+): string | null {
+  if (!originals.length || !input) return null;
+  const hasOtherRecipeSource =
+    (Array.isArray(input.pdfPaths) && input.pdfPaths.length > 0) ||
+    (Array.isArray(input.audioPaths) && input.audioPaths.length > 0) ||
+    Boolean(input.url?.trim()) ||
+    Boolean(input.text?.trim());
+  return hasOtherRecipeSource ? originals[0] : null;
+}
+
 /** sharp `resize` options for "fit inside maxEdge×maxEdge, never enlarge". */
 export function resizeOptionsFor(o: ResizeOptions) {
   return { width: o.maxEdge, height: o.maxEdge, fit: 'inside' as const, withoutEnlargement: true };

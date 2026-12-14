@@ -609,9 +609,23 @@ export default function RecipeView() {
             <h2 id="orig-h">{t('recipe.originalPhotos')}</h2>
             <div className="gallery" data-carousel>
               {recipe.originalImages.map((p, i) => (
-                <button key={p} className="thumb" onClick={() => setLightbox({ paths: recipe.originalImages, i })} aria-label={`${t('recipe.originalPhotos')} ${i + 1}`}>
-                  <StorageImage path={p} alt="" />
-                </button>
+                <figure key={p} className="cooked">
+                  <button className="thumb" onClick={() => setLightbox({ paths: recipe.originalImages, i })} aria-label={`${t('recipe.originalPhotos')} ${i + 1}`}>
+                    <StorageImage path={p} alt="" />
+                  </button>
+                  {canEdit && recipe.mainImage !== p && (
+                    <button
+                      className="btn btn-link sm"
+                      onClick={() =>
+                        updateRecipe(id, { mainImage: p })
+                          .then(() => toast(t('recipe.mainSet')))
+                          .catch((e) => toast(errorMessage(e), 'error'))
+                      }
+                    >
+                      {t('recipe.setAsMain')}
+                    </button>
+                  )}
+                </figure>
               ))}
             </div>
           </section>
