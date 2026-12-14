@@ -29,10 +29,11 @@ export async function translateRecipeText(
   const targets = translationTargets(from);
   const tool = translateTool(targets);
   const size = JSON.stringify(source).length;
+  // Arabic script uses ~2x as many tokens per character as Latin; generous headroom prevents truncated JSON tool calls.
+  const baseMaxTokens = Math.min(16_000, Math.max(4000, Math.ceil(size * targets.length)));
   const params = {
     model: mainModel(opts),
-    // ~ output tokens ≈ input chars / 3 per target, generous floor
-    max_tokens: Math.min(16_000, Math.max(2000, Math.ceil((size / 2.5) * targets.length))),
+    max_tokens: baseMaxTokens,
     system: systemBlocks(TRANSLATE_SYSTEM, undefined, opts),
     tools: [tool],
     tool_choice: { type: 'tool', name: tool.name },
@@ -43,18 +44,21 @@ export async function translateRecipeText(
       },
     ],
   };
-  // A second attempt when the model answers without (complete) tool output — e.g. after the tool_choice "auto" fallback.
+  // A second attempt when the model answers without (complete) tool output — e.g. after max_tokens or tool_choice "auto" fallback.
   let de: RecipeText | undefined;
   let en: RecipeText | undefined;
   let out: Partial<Record<Lang, RecipeText>> = {};
+  let lastStop: string | null | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await callModel(resolveClient(opts), { ...params }, opts, 'translateRecipe');
+    const attemptParams = attempt === 0 ? { ...params } : { ...params, max_tokens: 16_000 };
+    const res = await callModel(resolveClient(opts), attemptParams, opts, 'translateRecipe');
+    lastStop = res.stop_reason;
     out = repairTranslations(toolInput(res, tool.name), targets);
     de = from === 'de' ? source : out.de;
     en = from === 'en' ? source : out.en;
     if (de && en) break;
   }
-  if (!de || !en) throw new Error('translateRecipeText: model returned incomplete translations');
+  if (!de || !en) throw new Error(`translateRecipeText: model returned incomplete translations (stop_reason=${lastStop ?? 'unknown'})`);
   const result: { de: RecipeText; en: RecipeText; ar?: RecipeText } = { de, en };
   if (from !== 'ar' && out.ar) result.ar = out.ar;
   return result;

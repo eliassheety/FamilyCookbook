@@ -8,7 +8,7 @@ import { IMPORT_ORIGINAL, normalizeImage } from './lib/aiImage';
 import { detectImageType, hasNutritionValues, stableStringify } from './lib/util';
 import {
   MAIN_IMAGE, THUMB_IMAGE, THUMB_SOURCE_MAX_BYTES, NotAnImageError,
-  isThumbSource, mainPathFor, resizeToJpeg, thumbAction, thumbPathFor,
+  defaultMainImageFromOriginals, isThumbSource, mainPathFor, resizeToJpeg, thumbAction, thumbPathFor,
 } from './lib/images';
 import type { Draft, Recipe } from '@shared/types';
 
@@ -135,6 +135,11 @@ export const onRecipeCreated = onDocumentCreated({ document: 'recipes/{recipeId}
         error: String(e),
       });
     }
+  }
+  // When a user attaches a photo alongside a PDF, link, pasted text, or voice note, that photo is
+  // typically a picture of the finished dish (not a handwritten notebook page) — use it as the card image.
+  if (!main && draftData?.ownerUid === r.addedBy) {
+    main = defaultMainImageFromOriginals(originals, draftData.input);
   }
   upd.mainImage = main;
 

@@ -88,4 +88,22 @@ describe('translateRecipeText robustness (manual pizza dough)', () => {
     await expect(translateRecipeText(dough, 'de', { client, model: 'm' })).rejects.toThrow(/incomplete/);
     expect(client.calls).toHaveLength(2);
   });
+  it('allocates generous tokens for 3-language long descriptions and bumps to 16k on retry', async () => {
+    const longDesc = 'Soft chocolate muffins packed with chocolate chips. '.repeat(40);
+    const longRecipe = { title: 'Double chocolate chips muffins', description: longDesc, ingredients: [], steps: [] };
+    const client = fakeClient([
+      { content: [{ type: 'text', text: '{truncated' }], stop_reason: 'max_tokens' },
+      toolResponse('save_translations', {
+        de: { ...longRecipe, title: 'Schoko-Muffins' },
+        en: longRecipe,
+        ar: { ...longRecipe, title: 'مافن بالشوكولا' },
+      }),
+    ]);
+    const r = await translateRecipeText(longRecipe, 'other', { client, model: 'm' });
+    expect(client.calls).toHaveLength(2);
+    expect((client.calls[0] as { max_tokens: number }).max_tokens).toBeGreaterThanOrEqual(6000);
+    expect((client.calls[1] as { max_tokens: number }).max_tokens).toBe(16_000);
+    expect(r.de.title).toBe('Schoko-Muffins');
+    expect(r.ar?.title).toBe('مافن بالشوكولا');
+  });
 });

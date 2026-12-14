@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import {
-  MAIN_IMAGE, THUMB_IMAGE, NotAnImageError, fitInside, isThumbSource, mainPathFor, resizeOptionsFor,
+  MAIN_IMAGE, THUMB_IMAGE, NotAnImageError, defaultMainImageFromOriginals, fitInside, isThumbSource, mainPathFor, resizeOptionsFor,
   resizeToJpeg, thumbAction, thumbPathFor,
 } from '../src/lib/images';
 
@@ -9,6 +9,17 @@ describe('paths', () => {
   it('builds main/thumb paths', () => {
     expect(mainPathFor('abc')).toBe('recipes/abc/main.jpg');
     expect(thumbPathFor('abc')).toBe('recipes/abc/thumb.jpg');
+  });
+
+  it('promotes the first uploaded photo to mainImage when imported alongside a PDF, link, text, or audio', () => {
+    const orig = ['recipes/r1/original/0.jpg'];
+    expect(defaultMainImageFromOriginals(orig, { pdfPaths: ['uploads/u/d/pdf-0.pdf'] })).toBe('recipes/r1/original/0.jpg');
+    expect(defaultMainImageFromOriginals(orig, { url: 'https://example.com/r' })).toBe('recipes/r1/original/0.jpg');
+    expect(defaultMainImageFromOriginals(orig, { text: '200 g flour' })).toBe('recipes/r1/original/0.jpg');
+    expect(defaultMainImageFromOriginals(orig, { audioPaths: ['uploads/u/d/audio-0.webm'] })).toBe('recipes/r1/original/0.jpg');
+    // Pure photo-only imports (handwritten notebook pages) stay null unless explicitly set.
+    expect(defaultMainImageFromOriginals(orig, {})).toBeNull();
+    expect(defaultMainImageFromOriginals([], { pdfPaths: ['uploads/u/d/pdf-0.pdf'] })).toBeNull();
   });
 
   it('accepts only this recipe’s files as thumbnail sources', () => {

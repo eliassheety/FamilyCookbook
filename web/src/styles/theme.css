@@ -949,6 +949,23 @@ select.ing-unit option {
   border-radius: var(--r-md);
 }
 
+.recipe-body > .callout {
+  margin-block-end: 16px;
+}
+.callout > svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+.callout-info .btn-soft {
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  color: var(--accent-deep);
+}
+.callout-info .btn-soft:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
 .chip-private {
   background: var(--surface-2);
   border-color: var(--border);

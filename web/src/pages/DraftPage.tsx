@@ -38,8 +38,10 @@ export function draftToEditable(d: DraftDoc, uiLang: Lang, index = 0): EditableR
   const src = d.result?.source;
   const source = { ...(src ?? { type: fallbackType }), url: src?.url ?? d.input.url };
   if (d.input.sourceName && !source.name) source.name = d.input.sourceName;
+  const hasExtractedContent = (r?.text?.original?.ingredients?.length ?? 0) > 0 || (r?.text?.original?.steps?.length ?? 0) > 0;
+  const originalLanguage = !r?.originalLanguage || (r.originalLanguage === 'other' && !hasExtractedContent) ? uiLang : r.originalLanguage;
   return {
-    originalLanguage: r?.originalLanguage ?? uiLang,
+    originalLanguage,
     text: r?.text ?? { original: emptyText() },
     servings: r?.servings ?? null,
     prepMinutes: r?.prepMinutes ?? null,
