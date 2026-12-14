@@ -572,4 +572,82 @@ test.describe('device simulator flows (Android / iOS install & cooking wake lock
       await close();
     }
   });
+
+  test('Recipe page: Fix with AI in More menu opens editor pre-filled with repaired ingredients, steps, and review banner', async ({ browser }) => {
+    const { page, close } = await openSignedIn(browser, { userAgent: ANDROID_UA });
+    try {
+      let seenRecipeId: string | undefined;
+      await page.route('**/repairRecipe', async (route) => {
+        const body = route.request().postDataJSON() as { data?: { recipeId?: string } } | null;
+        seenRecipeId = body?.data?.recipeId;
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            result: {
+              originalLanguage: 'en',
+              text: {
+                original: {
+                  title: 'Clean Pizza Dough',
+                  description: 'Soft overnight dough.',
+                  ingredients: [
+                    { amount: 500, unit: 'g', name: 'flour' },
+                    { amount: 325, unit: 'ml', name: 'water' },
+                  ],
+                  steps: ['Mix ingredients well.', 'Rest overnight and bake.'],
+                },
+                de: {
+                  title: 'Sauberer Pizzateig',
+                  description: 'Weicher Über-Nacht-Teig.',
+                  ingredients: [
+                    { amount: 500, unit: 'g', name: 'Mehl' },
+                    { amount: 325, unit: 'ml', name: 'Wasser' },
+                  ],
+                  steps: ['Zutaten gut mischen.', 'Über Nacht ruhen lassen und backen.'],
+                },
+                en: {
+                  title: 'Clean Pizza Dough',
+                  description: 'Soft overnight dough.',
+                  ingredients: [
+                    { amount: 500, unit: 'g', name: 'flour' },
+                    { amount: 325, unit: 'ml', name: 'water' },
+                  ],
+                  steps: ['Mix ingredients well.', 'Rest overnight and bake.'],
+                },
+              },
+              servings: 4,
+              prepMinutes: 15,
+              cookMinutes: 12,
+              totalMinutes: 27,
+              labels: ['vegetarian'],
+              flags: [],
+              warnings: [],
+            },
+          }),
+        });
+      });
+
+      // Open the member's own private recipe (author has the More menu)
+      await page.evaluate(() => {
+        history.pushState(null, '', '/c/private');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await page.locator('.recipe-list a.recipe-card').first().click();
+      await expect(page.locator('.recipe-title')).toBeVisible();
+
+      // Open ⋮ menu and tap "Fix with AI"
+      await page.locator('.hero-actions button[aria-label="More"]').click();
+      const tidyItem = page.locator('.menu button[role="menuitem"]', { hasText: 'Fix with AI' });
+      await expect(tidyItem).toBeVisible();
+      await tidyItem.click();
+
+      // Navigates to edit page pre-filled with AI-repaired content and review banner
+      await expect(page).toHaveURL(/\/r\/.+\/edit$/);
+      await expect(page.locator('.callout-info')).toContainText('AI tidied up this recipe');
+      await expect(page.locator('input.input-title')).toHaveValue('Clean Pizza Dough');
+      expect(seenRecipeId).toMatch(/^private-/);
+    } finally {
+      await close();
+    }
+  });
 });

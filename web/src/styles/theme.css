@@ -965,6 +965,9 @@ select.ing-unit option {
   background: var(--accent);
   color: #fff;
 }
+.tidy-photo-opt {
+  margin-block-start: 6px;
+}
 
 .chip-private {
   background: var(--surface-2);

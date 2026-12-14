@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import type { ExtractedRecipe } from '@shared/types';
 import { useCookbook } from '../data/cookbook';
 import { useMemberSession } from '../data/session';
 import { createSuggestion, publishRecipe, updateRecipe, uploadRecipeAudio, type EditableRecipe } from '../data/api';
 import { deleteStorageFile } from '../firebase';
 import type { RecipeDoc } from '../data/types';
 import { iso } from '../lib/recipeText';
+import { applyRepairedToEditable } from '../lib/repair';
 import { PageHeader } from '../components/Layout';
 import { RecipeEditor } from '../components/RecipeEditor';
 import { RecipeAudioEditor, type PendingAudioClip } from '../components/RecipeAudioEditor';
+import { Icon } from '../components/Icon';
 import { NotFound, Spinner } from '../components/States';
 import { useToast } from '../components/Toast';
 
@@ -37,11 +40,13 @@ export default function RecipeEditPage() {
   const { user, isAdmin, displayName } = useMemberSession();
   const nav = useNavigate();
   const toast = useToast();
+  const locState = (useLocation().state ?? {}) as { repaired?: ExtractedRecipe & { warnings?: string[] } };
   const recipe = recipeById.get(id);
 
   const [removedAudio, setRemovedAudio] = useState<string[]>([]);
   const [pendingAudio, setPendingAudio] = useState<PendingAudioClip[]>([]);
   const [isRecordingAudio, setIsRecordingAudio] = useState(false);
+  const [usePhotoAsMain, setUsePhotoAsMain] = useState(true);
   const pendingRef = useRef<PendingAudioClip[]>([]);
   useEffect(() => {
     pendingRef.current = pendingAudio;
@@ -59,16 +64,37 @@ export default function RecipeEditPage() {
   const canEdit = recipe.addedBy === user.uid || (isAdmin && recipe.visibility !== 'private');
   const authorName = personByUid.get(recipe.addedBy)?.name ?? recipe.addedByName;
   const existingAudio = (recipe.originalAudio ?? []).filter((p) => !removedAudio.includes(p));
+  const repaired = canEdit ? locState.repaired : undefined;
+  const canPromotePhoto = Boolean(repaired && !recipe.mainImage && recipe.originalImages.length > 0);
+  const initialData = repaired ? applyRepairedToEditable(recipe, repaired) : toEditable(recipe);
 
   return (
     <div className="page page-wide">
       <PageHeader title={t('edit.editTitle')} back />
       <RecipeEditor
-        initial={toEditable(recipe)}
+        key={repaired ? 'repaired' : 'live'}
+        initial={initialData}
         mode={canEdit ? 'direct' : 'suggest'}
         authorName={authorName}
         sourcePhotos={recipe.originalImages}
+        warnings={repaired?.warnings ?? []}
         visibility={isOwnPrivate ? 'private' : undefined}
+        header={
+          repaired ? (
+            <div className="callout callout-info" role="status">
+              <Icon name="sparkles" />
+              <div>
+                <p>{t('recipe.tidyBanner')}</p>
+                {canPromotePhoto && (
+                  <label className="check-row tidy-photo-opt">
+                    <input type="checkbox" checked={usePhotoAsMain} onChange={(e) => setUsePhotoAsMain(e.target.checked)} />
+                    <span>{t('recipe.tidyUsePhoto')}</span>
+                  </label>
+                )}
+              </div>
+            </div>
+          ) : undefined
+        }
         extraSection={
           canEdit ? (
             <RecipeAudioEditor
@@ -97,7 +123,12 @@ export default function RecipeEditPage() {
               for (const clip of pendingAudio) uploaded.push(await uploadRecipeAudio(id, clip.blob));
               nextAudio = [...existingAudio, ...uploaded];
             }
-            await updateRecipe(id, nextAudio !== undefined ? { ...data, originalAudio: nextAudio } : data);
+            const patch: Parameters<typeof updateRecipe>[1] = {
+              ...data,
+              ...(nextAudio !== undefined ? { originalAudio: nextAudio } : {}),
+              ...(canPromotePhoto && usePhotoAsMain ? { mainImage: recipe.originalImages[0] } : {}),
+            };
+            await updateRecipe(id, patch);
             if (removedAudio.length) {
               // Best-effort client cleanup (onRecipeUpdated also removes deleted recipe audio files).
               await Promise.all(removedAudio.map((p) => deleteStorageFile(p).catch(() => undefined)));
