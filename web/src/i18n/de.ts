@@ -119,6 +119,11 @@ export default defineLocale({
     suggestions: 'Änderungsvorschläge',
     translationsMissing: 'Dieses Rezept ist noch nicht übersetzt ({{langs}}).', translateNow: 'Jetzt übersetzen', translatingNow: 'Übersetzt…', translatedNow: 'Übersetzungen ergänzt',
     exportPdf: 'Als PDF',
+    tidyWithAi: 'Mit KI aufräumen',
+    tidyingWithAi: 'Räume Rezept auf…',
+    tidyHint: 'Zutaten oder Schritte scheinen noch nicht sauber getrennt zu sein. Soll die KI das Rezept strukturieren und übersetzen?',
+    tidyBanner: 'Die KI hat das Rezept aufgeräumt – prüf es kurz und tipp auf „Änderungen speichern“. Die alte Version bleibt im Versionsverlauf.',
+    tidyUsePhoto: 'Das Rezeptfoto auch als Kachelbild in der Übersicht verwenden',
   },
   comments: {
     title: 'Kommentare', empty: 'Noch keine Kommentare. Schon nachgekocht? Erzähl’s der Familie!', placeholder: 'Kommentar schreiben… mit @ jemanden markieren',

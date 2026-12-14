@@ -12,6 +12,7 @@ import { availableRecipeLangs, dirFor, iso, pickRecipeLang, type RecipeLangChoic
 import { sourceKey } from '../lib/filter';
 import { formatIngredientAmount, servingsFactor } from '../lib/scale';
 import { groupIngredients, printWithTitle } from '../lib/print';
+import { looksUnstructured } from '../lib/repair';
 import { useWakeLock } from '../lib/wakeLock';
 import { intlLocale } from '../i18n';
 import { StorageImage, resolveImageUrl } from '../components/StorageImage';
@@ -216,6 +217,8 @@ export default function RecipeView() {
   const [calcNutrition, setCalcNutrition] = useState<{ id: string; value: Nutrition } | null>(null);
   const [calcBusy, setCalcBusy] = useState(false);
   const [calcErr, setCalcErr] = useState<string | null>(null);
+  const [tidyBusy, setTidyBusy] = useState(false);
+  const [tidyErr, setTidyErr] = useState<string | null>(null);
   const noteLoaded = useRef('');
   const mainInput = useRef<HTMLInputElement>(null);
   const wake = useWakeLock();
@@ -223,6 +226,7 @@ export default function RecipeView() {
   useEffect(() => {
     setViewLang(null);
     setCalcErr(null);
+    setTidyErr(null);
   }, [id, lang]);
 
   useEffect(() => {
@@ -264,11 +268,28 @@ export default function RecipeView() {
 
   const groups = groupIngredients(text.ingredients);
 
+  const needsTidy = looksUnstructured(recipe);
+
   async function toggleFav() {
     try {
       await setFavorite(user.uid, id, !fav);
     } catch (e) {
       toast(errorMessage(e), 'error');
+    }
+  }
+
+  async function runTidy() {
+    if (tidyBusy) return;
+    setTidyBusy(true);
+    setTidyErr(null);
+    try {
+      const repaired = await call('repairRecipe', { recipeId: id }, { timeout: AI_CALL_TIMEOUT });
+      nav(`/r/${id}/edit`, { state: { repaired } });
+    } catch (e) {
+      const { aiErrorMessage } = await import('../lib/aiErrors');
+      setTidyErr(aiErrorMessage(e, t));
+    } finally {
+      setTidyBusy(false);
     }
   }
 
@@ -309,6 +330,11 @@ export default function RecipeView() {
             <button role="menuitem" onClick={() => (setMenu(false), mainInput.current?.click())}>
               <Icon name="camera" /> {t('recipe.uploadMain')}
             </button>
+            {!recipe.deletedAt && (
+              <button role="menuitem" disabled={tidyBusy} onClick={() => (setMenu(false), void runTidy())}>
+                <Icon name="sparkles" /> {tidyBusy ? t('recipe.tidyingWithAi') : t('recipe.tidyWithAi')}
+              </button>
+            )}
             <button role="menuitem" onClick={() => (setMenu(false), setShowHistory(true))}>
               <Icon name="history" /> {t('recipe.history')}
             </button>
@@ -371,7 +397,20 @@ export default function RecipeView() {
             </div>
           </div>
         )}
-        {canEdit && !recipe.deletedAt && <TranslateNow recipe={recipe} />}
+        {canEdit && !recipe.deletedAt && (needsTidy || tidyBusy || tidyErr) ? (
+          <div className="callout callout-info translate-now no-print" role="note">
+            <Icon name="sparkles" />
+            <div>
+              <p>{tidyBusy ? t('recipe.tidyingWithAi') : t('recipe.tidyHint')}</p>
+              {tidyErr && <p className="form-error">{tidyErr}</p>}
+              <button type="button" className="btn btn-soft" disabled={tidyBusy} onClick={() => void runTidy()}>
+                <Icon name="sparkles" /> {tidyBusy ? t('recipe.tidyingWithAi') : t('recipe.tidyWithAi')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          canEdit && !recipe.deletedAt && <TranslateNow recipe={recipe} />
+        )}
         {canEdit && <SuggestionsPanel recipe={recipe} items={openSuggestions} focusId={focusSuggestion} />}
         <header className="recipe-head" dir={textDir} lang={htmlLang}>
           <h1 className="recipe-title">{text.title}</h1>

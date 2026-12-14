@@ -369,6 +369,8 @@ export interface Callables {
   translateRecipe: { req: { text: RecipeText; from: SourceLang }; res: { de: RecipeText; en: RecipeText; ar?: RecipeText } };
   /** Member. Estimate nutrition from the ingredients (AI, counts against the daily AI quota). Prefer the de/en text (metric amounts). When recipeId is set and the recipe has no nutrition yet, the estimate is also saved on the recipe for the family. */
   estimateNutrition: { req: { text: RecipeText; servings: number | null; lang?: Lang; recipeId?: string }; res: NutritionEstimate };
+  /** Author or admin. Re-parse a messy/unstructured recipe with AI into clean ingredients, steps, metadata, labels, and de/en/ar translations (returned for review in the editor). */
+  repairRecipe: { req: { recipeId: string }; res: ExtractedRecipe & { warnings: string[] } };
 }
 
 /** HTTPS endpoint for the iPhone Shortcut: POST /api/import

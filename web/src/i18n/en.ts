@@ -117,6 +117,11 @@ const en = {
     suggestions: 'Suggested changes',
     translationsMissing: 'This recipe isn’t translated into {{langs}} yet.', translateNow: 'Translate now', translatingNow: 'Translating…', translatedNow: 'Translations added',
     exportPdf: 'Save as PDF',
+    tidyWithAi: 'Fix with AI',
+    tidyingWithAi: 'Fixing recipe…',
+    tidyHint: 'Looks like the ingredients or steps weren’t split cleanly yet. Let the AI structure and translate this recipe?',
+    tidyBanner: 'AI tidied up this recipe — check it over and tap “Save changes” to apply. Your previous version stays in Version history.',
+    tidyUsePhoto: 'Also use the recipe photo as the overview tile',
   },
   comments: {
     title: 'Comments', empty: 'No comments yet. Cooked it? Tell the family!', placeholder: 'Write a comment… use @ to tag someone',
